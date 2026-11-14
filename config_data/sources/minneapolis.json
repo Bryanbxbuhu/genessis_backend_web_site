@@ -44,7 +44,7 @@
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/5037649",
-    "enabled": true,
+    "enabled": false,
     "city_key": "minneapolis"
   },
   {
@@ -52,7 +52,7 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/5037649",
-    "enabled": true,
+    "enabled": false,
     "city_key": "minneapolis"
   }
 ]

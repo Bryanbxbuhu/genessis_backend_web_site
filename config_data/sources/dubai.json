@@ -12,7 +12,7 @@
     "name": "Emirates247 UAE",
     "type": "rss",
     "url": "https://www.emirates247.com/cmlink/rss-feed-1.4268?localLinksEnabled=false",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubai"
   },
   {
@@ -44,7 +44,7 @@
     "name": "Al Khaleej Section 1110",
     "type": "rss",
     "url": "https://www.alkhaleej.ae/section/1110/rss.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubai"
   },
   {
@@ -52,7 +52,7 @@
     "name": "Al Khaleej Section 1112",
     "type": "rss",
     "url": "https://www.alkhaleej.ae/section/1112/rss.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubai"
   },
   {
@@ -60,7 +60,7 @@
     "name": "Al Khaleej Section 1113",
     "type": "rss",
     "url": "https://www.alkhaleej.ae/section/1113/rss.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubai"
   },
   {
@@ -68,7 +68,7 @@
     "name": "Al Khaleej Section 1114",
     "type": "rss",
     "url": "https://www.alkhaleej.ae/section/1114/rss.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubai"
   },
   {
@@ -76,7 +76,7 @@
     "name": "Dubai Roads Today",
     "type": "rss",
     "url": "https://dubairoadstoday.com/rss.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubai"
   },
   {
@@ -165,6 +165,38 @@
     "type": "rss",
     "url": "https://travel.state.gov/content/travel/en/international-travel/International-Travel-Country-Information-Pages/UnitedArabEmirates.html",
     "enabled": false,
+    "city_key": "dubai"
+  },
+  {
+    "source_key": "dubai_khaleejtimes_uae",
+    "name": "Khaleej Times UAE",
+    "type": "rss",
+    "url": "https://www.khaleejtimes.com/api/v1/collections/uae.rss",
+    "enabled": true,
+    "city_key": "dubai"
+  },
+  {
+    "source_key": "dubai_gulfnews_uae",
+    "name": "Gulf News UAE",
+    "type": "rss",
+    "url": "https://gulfnews.com/api/v1/collections/uae.rss",
+    "enabled": true,
+    "city_key": "dubai"
+  },
+  {
+    "source_key": "dubai_airports_media",
+    "name": "Dubai Airports Media Centre",
+    "type": "rss",
+    "url": "https://media.dubaiairports.ae/feed/en",
+    "enabled": true,
+    "city_key": "dubai"
+  },
+  {
+    "source_key": "bing_news_dubai_travel_safety",
+    "name": "Bing News Search Dubai Travel and Safety",
+    "type": "rss",
+    "url": "https://www.bing.com/news/search?format=RSS&q=%28%22Dubai%22%29%20%28RTA%20OR%20metro%20OR%20airport%20OR%20DXB%20OR%20flights%20OR%20%22Dubai%20Police%22%20OR%20traffic%20OR%20closure%20OR%20flood%20OR%20rain%20OR%20storm%20OR%20fire%20OR%20accident%20OR%20visa%29&qft=sortbydate%3d%221%22",
+    "enabled": true,
     "city_key": "dubai"
   }
 ]

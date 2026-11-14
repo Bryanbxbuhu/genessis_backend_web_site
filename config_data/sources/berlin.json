@@ -68,19 +68,11 @@
     "city_key": "berlin"
   },
   {
-    "source_key": "berlin_meteoalarm_europe",
-    "name": "Meteoalarm Europe (Legacy RSS)",
-    "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-europe",
-    "enabled": true,
-    "city_key": "berlin"
-  },
-  {
     "source_key": "berlin_bbc_forecast_3day",
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/2950159",
-    "enabled": true,
+    "enabled": false,
     "city_key": "berlin"
   },
   {
@@ -88,6 +80,40 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/2950159",
+    "enabled": false,
+    "city_key": "berlin"
+  },
+  {
+    "source_key": "berlin_meteoalarm_germany",
+    "name": "Meteoalarm Germany (Berlin)",
+    "type": "rss",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-germany",
+    "enabled": true,
+    "city_key": "berlin",
+    "tags": ["weather", "meteoalarm", "country:DE", "format:atom"],
+    "area_filter": ["Berlin"]
+  },
+  {
+    "source_key": "tagesspiegel_berlin",
+    "name": "Tagesspiegel Berlin",
+    "type": "rss",
+    "url": "https://www.tagesspiegel.de/contentexport/feed/berlin",
+    "enabled": true,
+    "city_key": "berlin"
+  },
+  {
+    "source_key": "morgenpost_berlin",
+    "name": "Berliner Morgenpost Berlin",
+    "type": "rss",
+    "url": "https://www.morgenpost.de/berlin/rss",
+    "enabled": true,
+    "city_key": "berlin"
+  },
+  {
+    "source_key": "thelocal_germany",
+    "name": "The Local Germany",
+    "type": "rss",
+    "url": "https://feeds.thelocal.com/rss/de",
     "enabled": true,
     "city_key": "berlin"
   }

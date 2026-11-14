@@ -76,7 +76,7 @@
     "name": "Il Tempo",
     "type": "rss",
     "url": "https://www.iltempo.it/rss.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "rome"
   },
   {
@@ -99,7 +99,7 @@
     "source_key": "radioroma",
     "name": "Radio Roma",
     "type": "rss",
-    "url": "https://www.radioroma.it/feed/",
+    "url": "https://www.radioroma.tv/feed/",
     "enabled": true,
     "city_key": "rome"
   },
@@ -112,5 +112,23 @@
     "enabled": true,
     "city_key": "rome",
     "tags": ["bing", "news_search", "language:it", "country:IT"]
+  },
+  {
+    "source_key": "rome_meteoalarm_italy",
+    "name": "Meteoalarm Italy (Lazio)",
+    "type": "rss",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-italy",
+    "enabled": true,
+    "city_key": "rome",
+    "tags": ["weather", "meteoalarm", "country:IT", "format:atom"],
+    "area_filter": ["Lazio"]
+  },
+  {
+    "source_key": "romatoday",
+    "name": "RomaToday",
+    "type": "rss",
+    "url": "https://www.romatoday.it/rss",
+    "enabled": true,
+    "city_key": "rome"
   }
 ]

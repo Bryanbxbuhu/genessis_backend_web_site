@@ -62,37 +62,25 @@
     ]
   },
   {
-    "source_key": "madrid_meteoalarm_europe",
-    "name": "Meteoalarm Europe (Legacy RSS)",
-    "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-europe",
-    "enabled": true,
-    "city_key": "madrid",
-    "tags": [
-      "weather",
-      "meteoalarm",
-      "country:EU"
-    ]
-  },
-  {
     "source_key": "madrid_meteoalarm_spain",
-    "name": "Meteoalarm Spain (Legacy RSS)",
+    "name": "Meteoalarm Spain (Madrid)",
     "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-spain",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-spain",
     "enabled": true,
     "city_key": "madrid",
     "tags": [
       "weather",
       "meteoalarm",
       "country:ES"
-    ]
+    ],
+    "area_filter": ["Metropolitana y Henares"]
   },
   {
     "source_key": "madrid_bbc_forecast_3day",
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/3117735",
-    "enabled": true,
+    "enabled": false,
     "city_key": "madrid",
     "tags": [
       "weather",
@@ -104,7 +92,7 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/3117735",
-    "enabled": true,
+    "enabled": false,
     "city_key": "madrid",
     "tags": [
       "weather",

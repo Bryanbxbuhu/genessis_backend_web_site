@@ -127,7 +127,13 @@ def sync_all_cities(
     reporter = FeedSyncReporter(project_root / "reports" / "feed_health")
     try:
         # Import sync functions
-        from scripts.sync_supabase import sync_city, fetch_canada_advisories, fetch_us_state_dept_advisories
+        from scripts.sync_supabase import (
+            fetch_canada_advisories,
+            fetch_us_state_dept_advisories,
+            purge_stale_feed_items,
+            sync_city,
+            sync_weather_forecast,
+        )
 
         datastore = get_datastore()
 
@@ -226,6 +232,20 @@ def sync_all_cities(
 
             if not success:
                 failed_cities.append(city_key)
+
+        # The reset step deleted each city's previous forecast, so a city whose
+        # weather fetch failed has none. Try those again now that time has
+        # passed: Open-Meteo outages often clear within a few minutes.
+        weather_failed = [
+            record["city_key"]
+            for record in reporter.records
+            if record.get("source_key") == "open_meteo_forecast" and record.get("status") == "error"
+        ]
+        for city_key in weather_failed:
+            print(f"\nRetrying weather forecast for {city_key}")
+            sync_weather_forecast(city_key, config.CITIES[city_key], datastore, reporter=reporter)
+
+        purge_stale_feed_items(datastore)
 
         if failed_cities:
             print(f"\nWARN Failed cities: {', '.join(failed_cities)}")
@@ -330,7 +350,7 @@ Preserved data:
     print("=" * 60)
     print("\nYou can now generate reports with:")
     print("  python run_report.py <city-key>")
-    print("  python scripts/generate_all_reports.py")
+    print("  python run_report.py --all --skip-pdf")
 
     return 0
 

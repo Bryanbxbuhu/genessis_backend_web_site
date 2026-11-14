@@ -53,7 +53,7 @@
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/5391959",
-    "enabled": true,
+    "enabled": false,
     "city_key": "san-francisco"
   },
   {
@@ -61,6 +61,14 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/5391959",
+    "enabled": false,
+    "city_key": "san-francisco"
+  },
+  {
+    "source_key": "sfstandard",
+    "name": "The San Francisco Standard",
+    "type": "rss",
+    "url": "https://sfstandard.com/feed/",
     "enabled": true,
     "city_key": "san-francisco"
   }

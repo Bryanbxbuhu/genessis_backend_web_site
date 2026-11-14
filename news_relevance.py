@@ -656,14 +656,24 @@ def _build_locale_keywords(locale: Optional[str]) -> Tuple[List[str], List[str],
 # Matching helpers (avoid substring false positives)
 # -----------------------------
 
+# Japanese and Chinese are written without spaces, so a \b word boundary never
+# falls between a keyword and the characters around it mid-sentence.
+_CJK_RE = re.compile(r"[぀-ヿ㐀-䶿一-鿿]")
+
+
+def _is_substring_keyword(keyword: str) -> bool:
+    """Phrases and CJK keywords are matched as substrings, not whole words."""
+    return " " in keyword or bool(_CJK_RE.search(keyword))
+
+
 def _compile_word_regex(keywords: Sequence[str]) -> Dict[str, re.Pattern]:
     """
     For single-token keywords, compile a word-boundary regex.
-    Phrases (contain space) are not compiled and should be checked via substring.
+    Substring keywords (phrases, CJK) are not compiled; see _is_substring_keyword.
     """
     compiled: Dict[str, re.Pattern] = {}
     for kw in keywords:
-        if " " in kw:
+        if _is_substring_keyword(kw):
             continue
         compiled[kw] = re.compile(rf"\b{re.escape(kw)}\b")
     return compiled
@@ -678,13 +688,13 @@ def _match_keywords(text_blob: str, keywords: Sequence[str], word_regex: Dict[st
     """
     Match keywords against normalized text_blob.
     - single words use word boundary regex to avoid false positives (e.g., "rail" in "trailer")
-    - phrases use substring match
+    - phrases and CJK keywords use substring match
     """
     matches: List[str] = []
     for kw in keywords:
         if not kw:
             continue
-        if " " in kw:
+        if _is_substring_keyword(kw):
             if kw in text_blob:
                 matches.append(kw)
         else:
@@ -846,7 +856,7 @@ def is_critical_event(
 
     # Critical keywords
     for kw in critical_kw:
-        if " " in kw:
+        if _is_substring_keyword(kw):
             if kw in text_blob:
                 return True
         else:

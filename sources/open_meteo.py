@@ -11,7 +11,7 @@ Documentation: https://open-meteo.com/en/docs
 """
 
 import hashlib
-import urllib.request
+import urllib.error
 import urllib.parse
 import json
 from datetime import datetime, timezone
@@ -24,7 +24,7 @@ sys.path.insert(0, str(project_root))
 
 from storage.base import FeedItem
 from news_relevance import parse_published_at
-from helpers.tls import verified_ssl_context
+from helpers.http_retry import fetch_text_with_retry
 
 
 def fetch_open_meteo_forecast(
@@ -76,14 +76,10 @@ def fetch_open_meteo_forecast(
     print(f"   Fetching weather forecast for {city_name}")
     
     try:
-        # The URL is constructed from the fixed HTTPS base above.
-        with urllib.request.urlopen(
-            url,
-            timeout=15,
-            context=verified_ssl_context(),
-        ) as response:  # nosec B310
-            data = json.loads(response.read().decode('utf-8'))
-        
+        # Open-Meteo has brief outages (TLS handshake timeouts, 503s); a single
+        # failed attempt would leave the city without a forecast for the day.
+        data = json.loads(fetch_text_with_retry(url, timeout=15, label="Open-Meteo"))
+
         # Parse current conditions
         current = data.get("current", {})
         current_temp = current.get("temperature_2m", 0)

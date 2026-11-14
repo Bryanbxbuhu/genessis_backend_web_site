@@ -51,5 +51,13 @@
     "url": "https://in.usembassy.gov/category/alert/feed/",
     "enabled": true,
     "city_key": "delhi"
+  },
+  {
+    "source_key": "thehindu_delhi",
+    "name": "The Hindu, Delhi",
+    "type": "rss",
+    "url": "https://www.thehindu.com/news/cities/Delhi/?service=rss",
+    "enabled": true,
+    "city_key": "delhi"
   }
 ]

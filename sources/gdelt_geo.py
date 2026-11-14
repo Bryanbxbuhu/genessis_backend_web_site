@@ -6,7 +6,7 @@ This module fetches travel-relevant crime and safety articles using location nam
 """
 
 import hashlib
-import urllib.request
+import urllib.error
 import urllib.parse
 import json
 from datetime import datetime, timezone
@@ -19,7 +19,7 @@ sys.path.insert(0, str(project_root))
 
 from storage.base import FeedItem
 from news_relevance import compute_travel_relevance, parse_published_at
-from helpers.tls import verified_ssl_context
+from helpers.http_retry import fetch_text_with_retry
 
 
 def fetch_gdelt_geo(
@@ -111,26 +111,25 @@ def fetch_gdelt_geo(
     print(f"   Timespan: {timespan}, max: {max_records} articles")
     
     try:
-        # Enforce normal TLS certificate and hostname verification. If the
-        # upstream certificate is invalid, fail closed instead of ingesting
-        # data from an unauthenticated connection.
-        # The URL is constructed from the fixed HTTPS base above.
-        with urllib.request.urlopen(
-            url,
-            timeout=30,
-            context=verified_ssl_context(),
-        ) as response:  # nosec B310
-            raw_data = response.read().decode('utf-8')
-            if not raw_data.strip():
-                print("   [X] GDELT API returned empty response")
-                return []
-            
-            # Check if response is HTML (error page)
-            if raw_data.strip().startswith('<'):
-                print(f"   [X] GDELT API returned HTML (likely error): {raw_data[:200]}")
-                return []
-                
-            data = json.loads(raw_data)
+        # TLS certificate and hostname verification stay enforced: an invalid
+        # upstream certificate fails closed instead of ingesting unauthenticated
+        # data. GDELT rate-limits per IP (documented as one request per 5
+        # seconds, stricter in practice on shared CI addresses) and answers
+        # 429. One spaced retry recovers many of those; more would stretch the
+        # sync by minutes for a best-effort source.
+        raw_data = fetch_text_with_retry(
+            url, timeout=30, label="GDELT", attempts=2, backoff_seconds=6.0
+        )
+        if not raw_data.strip():
+            print("   [X] GDELT API returned empty response")
+            return []
+
+        # Check if response is HTML (error page)
+        if raw_data.strip().startswith('<'):
+            print(f"   [X] GDELT API returned HTML (likely error): {raw_data[:200]}")
+            return []
+
+        data = json.loads(raw_data)
         
         articles = data.get("articles", [])
         print(f"   [OK] Retrieved {len(articles)} GDELT articles")

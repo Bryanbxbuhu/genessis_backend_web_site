@@ -3,7 +3,7 @@
     "source_key": "wtvr_richmond_news",
     "name": "WTVR CBS 6 News (Richmond)",
     "type": "rss",
-    "url": "https://www.wtvr.com/index.rss",
+    "url": "https://www.wtvr.com/news/local-news.rss",
     "enabled": true,
     "city_key": "richmond"
   },
@@ -52,7 +52,7 @@
     "name": "BBC Weather 3-Day Forecast (Richmond)",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/4781708",
-    "enabled": true,
+    "enabled": false,
     "city_key": "richmond"
   },
   {
@@ -60,6 +60,30 @@
     "name": "BBC Weather Latest Observation (Richmond)",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/4781708",
+    "enabled": false,
+    "city_key": "richmond"
+  },
+  {
+    "source_key": "wwbt_nbc12_richmond",
+    "name": "WWBT NBC12 (Richmond)",
+    "type": "rss",
+    "url": "https://www.12onyourside.com/arc/outboundfeeds/rss/?outputType=xml",
+    "enabled": true,
+    "city_key": "richmond"
+  },
+  {
+    "source_key": "wric_richmond_crime",
+    "name": "WRIC ABC 8News Crime",
+    "type": "rss",
+    "url": "https://www.wric.com/news/crime/feed/",
+    "enabled": true,
+    "city_key": "richmond"
+  },
+  {
+    "source_key": "richmonder",
+    "name": "The Richmonder",
+    "type": "rss",
+    "url": "https://www.richmonder.org/rss/",
     "enabled": true,
     "city_key": "richmond"
   }

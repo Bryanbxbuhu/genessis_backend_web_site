@@ -5,7 +5,7 @@
     "type": "rss",
     "url": "https://www.thisislocallondon.co.uk/news/rss",
     "city_key": "london",
-    "enabled": true,
+    "enabled": false,
     "tags": [
       "local",
       "news",
@@ -19,7 +19,7 @@
     "type": "rss",
     "url": "https://www.mylondon.news/?service=rss",
     "city_key": "london",
-    "enabled": true,
+    "enabled": false,
     "tags": [
       "local",
       "news",
@@ -82,25 +82,12 @@
     ]
   },
   {
-    "source_key": "london_meteoalarm_europe",
-    "name": "Meteoalarm Europe (Legacy RSS)",
-    "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-europe",
-    "city_key": "london",
-    "enabled": true,
-    "tags": [
-      "weather",
-      "meteoalarm",
-      "GB"
-    ]
-  },
-  {
     "source_key": "london_bbc_forecast_3day",
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/2643743",
     "city_key": "london",
-    "enabled": true,
+    "enabled": false,
     "tags": [
       "weather",
       "en",
@@ -113,11 +100,61 @@
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/2643743",
     "city_key": "london",
-    "enabled": true,
+    "enabled": false,
     "tags": [
       "weather",
       "en",
       "GB"
     ]
+  },
+  {
+    "source_key": "london_meteoalarm_uk",
+    "name": "Meteoalarm United Kingdom (London)",
+    "type": "rss",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-united-kingdom",
+    "enabled": true,
+    "city_key": "london",
+    "tags": ["weather", "meteoalarm", "country:GB", "format:atom"],
+    "area_filter": ["London"]
+  },
+  {
+    "source_key": "bbc_london_news",
+    "name": "BBC News London",
+    "type": "rss",
+    "url": "https://feeds.bbci.co.uk/news/england/london/rss.xml",
+    "enabled": true,
+    "city_key": "london"
+  },
+  {
+    "source_key": "met_police_news",
+    "name": "Metropolitan Police News",
+    "type": "rss",
+    "url": "https://news.met.police.uk/rss/current_news/66871",
+    "enabled": true,
+    "city_key": "london"
+  },
+  {
+    "source_key": "ianvisits_london",
+    "name": "ianVisits (London transport and events)",
+    "type": "rss",
+    "url": "https://www.ianvisits.co.uk/articles/feed/",
+    "enabled": true,
+    "city_key": "london"
+  },
+  {
+    "source_key": "guardian_london",
+    "name": "The Guardian London",
+    "type": "rss",
+    "url": "https://www.theguardian.com/uk/london/rss",
+    "enabled": true,
+    "city_key": "london"
+  },
+  {
+    "source_key": "standard_transport",
+    "name": "Evening Standard Transport",
+    "type": "rss",
+    "url": "https://www.standard.co.uk/news/transport/rss",
+    "enabled": true,
+    "city_key": "london"
   }
 ]

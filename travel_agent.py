@@ -1269,7 +1269,13 @@ def ensure_city_news_ready(
     min_items: int = 1,
     lookback_days: int = 30,
 ) -> bool:
-    """Check for recent feed_items joined to a city before report generation."""
+    """Check that a sync has populated feed_items for a city before report generation.
+
+    The check guards against generating a report from an unsynced database. It
+    passes on recently published items, or failing that on any item the sync
+    stored recently: a quiet city whose only items are older official alerts
+    has still been synced and gets a report with no recent incidents.
+    """
     cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
     try:
         client = getattr(datastore, "client", None)
@@ -1291,7 +1297,6 @@ def ensure_city_news_ready(
                 client.table("feed_items")
                 .select("id, published_at, fetched_at, feed_item_cities!inner(city_key)")
                 .eq("feed_item_cities.city_key", city_key)
-                .is_("published_at", "null")
                 .gte("fetched_at", cutoff.isoformat())
                 .limit(min_items)
                 .execute()

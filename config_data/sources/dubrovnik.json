@@ -36,7 +36,7 @@
     "name": "The Dubrovnik Times",
     "type": "rss",
     "url": "https://www.thedubrovniktimes.com/feed?format=feed&type=rss",
-    "enabled": true,
+    "enabled": false,
     "city_key": "dubrovnik"
   },
   {
@@ -44,6 +44,64 @@
     "name": "US Embassy Alerts (Croatia)",
     "type": "rss",
     "url": "https://hr.usembassy.gov/category/alert/feed/",
+    "enabled": true,
+    "city_key": "dubrovnik"
+  },
+  {
+    "source_key": "dubrovnik_meteoalarm_croatia",
+    "name": "Meteoalarm Croatia (Dubrovnik)",
+    "type": "rss",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-croatia",
+    "enabled": true,
+    "city_key": "dubrovnik",
+    "tags": ["weather", "meteoalarm", "country:HR", "format:atom"],
+    "area_filter": ["Dubrovačko-neretvanska", "South Dalmatia"]
+  },
+  {
+    "source_key": "dulist_dubrovnik",
+    "name": "DuList",
+    "type": "rss",
+    "url": "https://www.dulist.hr/feed/",
+    "enabled": true,
+    "city_key": "dubrovnik"
+  },
+  {
+    "source_key": "dubrovacki_dnevnik",
+    "name": "Dubrovački dnevnik",
+    "type": "rss",
+    "url": "https://dubrovackidnevnik.net.hr/rss",
+    "enabled": true,
+    "city_key": "dubrovnik"
+  },
+  {
+    "source_key": "dubrovniknet",
+    "name": "DubrovnikNet",
+    "type": "rss",
+    "url": "https://www.dubrovniknet.hr/feed/",
+    "enabled": true,
+    "city_key": "dubrovnik"
+  },
+  {
+    "source_key": "dubrovacki_vjesnik",
+    "name": "Dubrovački vjesnik",
+    "type": "rss",
+    "url": "https://dubrovacki.slobodnadalmacija.hr/feed",
+    "enabled": true,
+    "city_key": "dubrovnik"
+  },
+  {
+    "source_key": "total_croatia_news",
+    "name": "Total Croatia News",
+    "type": "rss",
+    "url": "https://total-croatia-news.com/feed/",
+    "enabled": true,
+    "city_key": "dubrovnik"
+  },
+  {
+    "source_key": "bing_news_dubrovnik_travel_safety",
+    "name": "Bing News Search Dubrovnik Travel and Safety",
+    "type": "rss",
+    "url": "https://www.bing.com/news/search?format=RSS&q=%28%22Dubrovnik%22%29%20%28strike%20OR%20airport%20OR%20ferry%20OR%20flight%20OR%20police%20OR%20fire%20OR%20wildfire%20OR%20earthquake%20OR%20flood%20OR%20storm%20OR%20accident%20OR%20protest%20OR%20tourists%20OR%20closure%29&qft=sortbydate%3d%221%22",
     "enabled": true,
     "city_key": "dubrovnik"
   }

@@ -44,7 +44,7 @@
     "name": "Press-Telegram",
     "type": "rss",
     "url": "https://www.presstelegram.com/feed/",
-    "enabled": true,
+    "enabled": false,
     "city_key": "los-angeles"
   },
   {
@@ -52,7 +52,7 @@
     "name": "Pasadena Star-News",
     "type": "rss",
     "url": "https://www.pasadenastarnews.com/feed/",
-    "enabled": true,
+    "enabled": false,
     "city_key": "los-angeles"
   },
   {
@@ -92,7 +92,7 @@
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/5368361",
-    "enabled": true,
+    "enabled": false,
     "city_key": "los-angeles"
   },
   {
@@ -100,6 +100,22 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/5368361",
+    "enabled": false,
+    "city_key": "los-angeles"
+  },
+  {
+    "source_key": "nbcla_local",
+    "name": "NBC Los Angeles Local",
+    "type": "rss",
+    "url": "https://www.nbclosangeles.com/news/local/feed/",
+    "enabled": true,
+    "city_key": "los-angeles"
+  },
+  {
+    "source_key": "foxla_local",
+    "name": "FOX 11 Los Angeles Local",
+    "type": "rss",
+    "url": "https://www.foxla.com/rss/category/local-news",
     "enabled": true,
     "city_key": "los-angeles"
   }

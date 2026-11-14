@@ -42,6 +42,9 @@ class SourceModel(BaseModel):
     label: Optional[StrictStr] = None
     timeout_seconds: Optional[float] = None
     tags: Optional[List[StrictStr]] = None
+    # For country-wide alert feeds (Meteoalarm): keep only entries whose title
+    # or CAP area names one of these places.
+    area_filter: Optional[List[StrictStr]] = None
 
     @validator("type")
     def _type_allowed(cls, value: str) -> str:

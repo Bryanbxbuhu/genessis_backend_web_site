@@ -972,68 +972,6 @@ class SupabaseStore(DataStore):
             print(f"Warning: Failed to get latest weather forecast: {e}")
             return None
     
-    def prune_weather_forecasts(self, city_key: str, provider: str, retention_days: float) -> int:
-        """
-        Delete weather forecasts older than retention_days.
-        
-        Args:
-            city_key: City identifier
-            provider: Weather provider
-            retention_days: Delete forecasts older than this many days
-            
-        Returns:
-            Number of rows deleted
-        """
-        try:
-            cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
-            cutoff_iso = cutoff.isoformat()
-            
-            # Delete old forecasts
-            response = self.client.table("weather_forecasts") \
-                .delete() \
-                .eq("city_key", city_key) \
-                .eq("provider", provider) \
-                .lt("fetched_at", cutoff_iso) \
-                .execute()
-            
-            # Count rows deleted (response.data contains deleted rows)
-            deleted_count = len(response.data) if response.data else 0
-            if deleted_count > 0:
-                print(f"   Pruned {deleted_count} old weather forecast(s) for {city_key}")
-            return deleted_count
-        except Exception as e:
-            print(f"Warning: Failed to prune weather forecasts: {e}")
-            return 0
-    
-    def get_weather_forecast_placeholder(self, city_key: str, provider: str = "open_meteo") -> Optional[Dict[str, Any]]:
-        """
-        Get the latest weather forecast for a city.
-        
-        Args:
-            city_key: City identifier
-            provider: Weather provider (default: "open_meteo")
-            
-        Returns:
-            Forecast dict or None
-        """
-        try:
-            response = (
-                self.client.table("weather_forecasts")
-                .select("*")
-                .eq("city_key", city_key)
-                .eq("provider", provider)
-                .order("fetched_at", desc=True)
-                .limit(1)
-                .execute()
-            )
-            
-            if response.data:
-                return response.data[0]
-            return None
-        except Exception as e:
-            print(f"Warning: Failed to fetch weather forecast: {e}")
-            return None
-    
     # ============================================================================
     # City Context (Schema v3: unchanged from v2)
     # ============================================================================
@@ -1832,90 +1770,44 @@ class SupabaseStore(DataStore):
             
         except Exception:
             return False
-    
-    def purge_old_feed_items(self, days: int, city_key: Optional[str] = None) -> int:
+
+    # Advisory rows are read by source_key with no time window or city link.
+    _PURGE_EXEMPT_SOURCES = ("us_travel_advisories", "canada_travel_advisories")
+
+    def purge_stale_feed_items(self, days: int = 30, max_rows: int = 5000, batch_size: int = 200) -> int:
         """
-        Delete feed items older than specified days.
-        
-        Args:
-            days: Delete items older than this many days
-            city_key: Optional city filter
-            
+        Delete feed items that no city links to and no feed has returned for `days`.
+
+        Every upsert refreshes fetched_at, so an old fetched_at means the item
+        has dropped out of its feed. Reports reach items only through a city
+        link, which each sync rebuilds from the current feeds, so these rows are
+        unreachable. Work is capped per call: a large backlog drains over
+        several runs instead of hitting the database statement timeout.
+
         Returns:
             Number of items deleted
         """
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        deleted = 0
         try:
-            cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-            
-            if city_key:
-                # Get item IDs linked to this city
-                links = (
-                    self.client.table("feed_item_cities")
-                    .select("feed_item_id")
-                    .eq("city_key", city_key)
+            while deleted < max_rows:
+                response = (
+                    self.client.table("feed_items")
+                    .select("id, feed_item_cities!left(feed_item_id)")
+                    .is_("feed_item_cities", "null")
+                    .lt("fetched_at", cutoff)
+                    .not_.in_("source_key", list(self._PURGE_EXEMPT_SOURCES))
+                    .limit(min(batch_size, max_rows - deleted))
                     .execute()
                 )
-                item_ids = [link["feed_item_id"] for link in links.data]
-                
+                item_ids = [row["id"] for row in (response.data or []) if row.get("id")]
                 if not item_ids:
-                    return 0
-                
-                # Delete items
-                response = (
-                    self.client.table("feed_items")
-                    .delete()
-                    .in_("id", item_ids)
-                    .lt("published_at", cutoff.isoformat())
-                    .execute()
-                )
-            else:
-                # Delete all old items
-                response = (
-                    self.client.table("feed_items")
-                    .delete()
-                    .lt("published_at", cutoff.isoformat())
-                    .execute()
-                )
-            
-            deleted_count = len(response.data) if response.data else 0
-            if deleted_count > 0:
-                print(f"   ✓ Purged {deleted_count} feed items older than {days} days")
-            
-            return deleted_count
-            
+                    break
+                self.client.table("feed_items").delete().in_("id", item_ids).execute()
+                deleted += len(item_ids)
         except Exception as e:
-            print(f"   ✗ Failed to purge old feed items: {e}")
-            return 0
-    
-    def purge_old_weather_forecasts(self, days: int = 7, city_key: Optional[str] = None) -> int:
-        """
-        Delete weather forecasts older than specified days.
-        
-        Args:
-            days: Delete forecasts older than this many days
-            city_key: Optional city filter
-            
-        Returns:
-            Number of forecasts deleted
-        """
-        try:
-            cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-            query = self.client.table("weather_forecasts").delete().lt("fetched_at", cutoff.isoformat())
-            
-            if city_key:
-                query = query.eq("city_key", city_key)
-            
-            response = query.execute()
-            deleted_count = len(response.data) if response.data else 0
-            
-            if deleted_count > 0:
-                print(f"   ✓ Purged {deleted_count} weather forecasts older than {days} days")
-            
-            return deleted_count
-            
-        except Exception as e:
-            print(f"   ✗ Failed to purge old weather forecasts: {e}")
-            return 0
+            print(f"   WARN Stale feed item purge stopped early: {e}")
+        return deleted
 
     def get_partner_link(self, partner_key: str, country_code: str) -> Optional[str]:
         """

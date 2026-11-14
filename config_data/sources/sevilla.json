@@ -24,27 +24,20 @@
     "city_key": "sevilla"
   },
   {
-    "source_key": "sevilla_meteoalarm_europe",
-    "name": "Meteoalarm Europe (Legacy RSS)",
-    "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-europe",
-    "enabled": true,
-    "city_key": "sevilla"
-  },
-  {
     "source_key": "sevilla_meteoalarm_spain",
-    "name": "Meteoalarm Spain (Legacy RSS)",
+    "name": "Meteoalarm Spain (Sevilla)",
     "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-spain",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-spain",
     "enabled": true,
-    "city_key": "sevilla"
+    "city_key": "sevilla",
+    "area_filter": ["Campiña sevillana"]
   },
   {
     "source_key": "sevilla_bbc_forecast_3day",
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/2510911",
-    "enabled": true,
+    "enabled": false,
     "city_key": "sevilla"
   },
   {
@@ -52,7 +45,7 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/2510911",
-    "enabled": true,
+    "enabled": false,
     "city_key": "sevilla"
   }
 ]

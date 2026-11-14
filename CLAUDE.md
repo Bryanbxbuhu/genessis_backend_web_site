@@ -46,8 +46,9 @@ python scripts/scan_repo_secret_history.py               # Scan git history for 
 ```bash
 python -m unittest discover -s tests
 ```
-Freshness and renderer security regression tests live in `tests/`. Use the
-validation scripts for integration checks.
+Freshness, feed-ingestion, and renderer security regression tests live in
+`tests/`. Use the validation scripts for integration checks. On this project's
+Windows setup run Python from `.venv` (`.venv/Scripts/python.exe`).
 
 ## Architecture
 
@@ -85,6 +86,8 @@ Cities and sources are **code-free JSON config** — adding a city requires no P
 - `config_data/cities/*.json` — One file per city: coordinates, timezone, airports, transit systems, emergency numbers, important services, `enabled` flag.
 - `config_data/sources/*.json` — Data source definitions per city. Source types: `rss`, `json`, `api`, `playwright`.
 - `config_data/sources/global.json` — Sources that apply to all cities (GDELT, weather APIs, travel advisories).
+- Country-wide alert feeds (Meteoalarm Atom) take an `area_filter` list: only entries whose title or CAP area names one of those places are kept, and of those only orange/red warnings bypass the keyword filter. A Meteoalarm source without `area_filter` fails the registry tests.
+- A city's `language` selects the keyword pack used to score its feeds. Packs for `fr`, `pt`, `es`, `de` are built into `news_relevance.py`; others live in `EXTRA_LOCALE_KEYWORDS` in `config.py`. A language without a pack scores local-language feeds with English keywords only (they yield nothing), so the registry tests reject it.
 - `config_data/curated_places_seed_websites.json` — Authoritative seed data for pharmacies, supermarkets, hospitals, rental cars (upserted on sync).
 
 ### Database Schema (Supabase / PostgreSQL)

@@ -252,6 +252,65 @@ EXTRA_LOCALE_KEYWORDS = {
             "теракт", "взрыв", "массовая стрельба", "чрезвычайное положение", "эвакуация",
         ],
     },
+    # Czech and Croatian are heavily inflected and single words match on word
+    # boundaries, so common case endings are listed explicitly.
+    "cs": {
+        "travel": [
+            # Transport
+            "letiště", "letišti", "let zrušen", "zrušené lety", "zpoždění", "výluka", "výluky",
+            "stávka", "stávky", "stávku", "metro", "tramvaj", "tramvaje", "tramvají", "tramvaji",
+            "nehoda", "nehody", "nehodě", "nehodu", "dopravní nehoda", "srážka", "srážce",
+            "uzavírka", "uzavírky", "uzavřena", "uzavřen", "provoz přerušen", "přerušen provoz",
+            "omezení provozu", "kolony",
+            # Safety / crime
+            "policie", "policisté", "policejní", "zadržen", "zadrželi", "krádež", "krádeže",
+            "kapsáři", "kapsář", "loupež", "přepadení", "napadení", "napadl", "útok", "útoku",
+            "zraněn", "zraněný", "zraněných", "zranění", "podvod", "podvodníci",
+            # Unrest
+            "demonstrace", "demonstraci", "protest", "protesty",
+            # Hazards
+            "požár", "požáru", "hasiči", "povodeň", "povodně", "záplavy", "bouřka", "bouřky",
+            "vichřice", "výstraha", "výstrahu", "evakuace", "evakuovali", "výpadek proudu",
+        ],
+        "strong": [
+            "střelba", "výbuch", "exploze", "bomba", "teroristický útok", "vražda",
+            "nouzový stav", "evakuace", "letiště uzavřeno",
+        ],
+        "critical": [
+            "teroristický útok", "bomba", "výbuch", "exploze", "střelba",
+            "nouzový stav", "evakuace",
+        ],
+    },
+    "hr": {
+        "travel": [
+            # Transport
+            "zračna luka", "zračne luke", "zračnoj luci", "aerodrom", "aerodroma",
+            "otkazan", "otkazana", "otkazani", "otkazano", "kašnjenje", "kašnjenja",
+            "trajekt", "trajekta", "trajekti", "katamaran", "štrajk", "štrajka",
+            "prometna nesreća", "prometne nesreće", "prometnoj nesreći", "prometnu nesreću",
+            "prometnih nesreća", "sudar", "sudara", "zatvorena cesta", "cesta zatvorena",
+            "obustavljen promet", "prekid prometa", "magistrali",
+            # Safety / crime
+            "policija", "policije", "policijski", "uhićen", "uhićena", "uhićeni", "uhićenje",
+            "krađa", "krađe", "krađu", "džeparoš", "džepari", "pljačka", "pljačke", "pljačku",
+            "razbojništvo", "napad", "napada", "napadnut", "tučnjava", "prijevara", "prijevare",
+            "ozlijeđen", "ozlijeđena", "ozlijeđeni", "ozlijeđenih",
+            # Unrest
+            "prosvjed", "prosvjeda", "prosvjedi",
+            # Hazards
+            "požar", "požara", "požaru", "potres", "potresa", "poplava", "poplave",
+            "nevrijeme", "nevremena", "oluja", "oluje", "upozorenje", "upozorenja",
+            "evakuacija", "evakuirani", "nestanak struje",
+        ],
+        "strong": [
+            "pucnjava", "eksplozija", "eksplozije", "bomba", "teroristički napad",
+            "ubojstvo", "izvanredno stanje", "evakuacija", "zračna luka zatvorena",
+        ],
+        "critical": [
+            "teroristički napad", "bomba", "eksplozija", "pucnjava",
+            "izvanredno stanje", "evakuacija",
+        ],
+    },
     "el": {
         "travel": [
             "απεργία",
@@ -326,7 +385,5 @@ SEMANTIC_RELEVANCE_THRESHOLD = _load_float_from_env("SEMANTIC_RELEVANCE_THRESHOL
 # Weather forecast caching
 # Only re-fetch if latest forecast is older than this many hours
 WEATHER_FORECAST_TTL_HOURS = _load_float_from_env("WEATHER_FORECAST_TTL_HOURS", 6)
-# Retention period for old weather forecasts (auto-cleanup)
-WEATHER_FORECAST_RETENTION_DAYS = _load_float_from_env("WEATHER_FORECAST_RETENTION_DAYS", 7)
 
 

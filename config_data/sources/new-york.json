@@ -20,7 +20,7 @@
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/5128581",
-    "enabled": true,
+    "enabled": false,
     "city_key": "new-york"
   },
   {
@@ -28,6 +28,30 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/5128581",
+    "enabled": false,
+    "city_key": "new-york"
+  },
+  {
+    "source_key": "gothamist_nyc",
+    "name": "Gothamist",
+    "type": "rss",
+    "url": "https://gothamist.com/feed",
+    "enabled": true,
+    "city_key": "new-york"
+  },
+  {
+    "source_key": "abc7ny_news",
+    "name": "ABC7 New York",
+    "type": "rss",
+    "url": "https://abc7ny.com/feed/",
+    "enabled": true,
+    "city_key": "new-york"
+  },
+  {
+    "source_key": "amny_news",
+    "name": "amNewYork",
+    "type": "rss",
+    "url": "https://www.amny.com/feed/",
     "enabled": true,
     "city_key": "new-york"
   }

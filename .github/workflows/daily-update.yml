@@ -25,10 +25,12 @@ concurrency:
 
 jobs:
   regression-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
@@ -40,12 +42,14 @@ jobs:
         run: python -m unittest discover -s tests
 
   us-reports:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: regression-tests
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.region == 'us' || inputs.region == 'all')) || (github.event_name == 'schedule' && github.event.schedule == '27 12 * * *') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
@@ -53,7 +57,7 @@ jobs:
         run: |
           python -m pip install --upgrade "pip>=26.1.2" "setuptools>=83.0.0"
           python -m pip install --no-cache-dir -r requirements.txt
-          python scripts/install_playwright.py --with-deps
+          python scripts/install_playwright.py --with-deps --region americas
       - name: Reset and sync scoped runtime data (Americas)
         run: python scripts/reset_and_sync.py --region americas
         env:
@@ -93,12 +97,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
   europe-reports:
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     needs: regression-tests
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.region == 'europe' || inputs.region == 'all')) || (github.event_name == 'schedule' && github.event.schedule == '17 6 * * *') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
@@ -106,7 +112,7 @@ jobs:
         run: |
           python -m pip install --upgrade "pip>=26.1.2" "setuptools>=83.0.0"
           python -m pip install --no-cache-dir -r requirements.txt
-          python scripts/install_playwright.py --with-deps
+          python scripts/install_playwright.py --with-deps --region europe
       - name: Reset and sync scoped runtime data (Europe)
         run: python scripts/reset_and_sync.py --region europe
         env:
@@ -147,12 +153,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
   asia-reports:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: regression-tests
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.region == 'asia' || inputs.region == 'all')) || (github.event_name == 'schedule' && github.event.schedule == '37 23 * * *') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
@@ -160,7 +168,7 @@ jobs:
         run: |
           python -m pip install --upgrade "pip>=26.1.2" "setuptools>=83.0.0"
           python -m pip install --no-cache-dir -r requirements.txt
-          python scripts/install_playwright.py --with-deps
+          python scripts/install_playwright.py --with-deps --region asia
       - name: Reset and sync scoped runtime data (Asia)
         run: python scripts/reset_and_sync.py --region asia
         env:

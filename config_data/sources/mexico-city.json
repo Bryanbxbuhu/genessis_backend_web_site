@@ -20,7 +20,7 @@
     "name": "Radio Formula Portada",
     "type": "rss",
     "url": "https://www.radioformula.com.mx/rss/feed.xml",
-    "enabled": true,
+    "enabled": false,
     "city_key": "mexico-city"
   },
   {
@@ -51,8 +51,8 @@
     "source_key": "razon_ciudad_mexico_city",
     "name": "La Razon Ciudad (disabled: pending CI validation)",
     "type": "rss",
-    "url": "https://rss.razonmx.com/ciudad.xml",
-    "enabled": false,
+    "url": "https://www.razon.com.mx/arc/outboundfeeds/rss/category/ciudad/?outputType=xml",
+    "enabled": true,
     "city_key": "mexico-city"
   },
   {
@@ -76,7 +76,7 @@
     "name": "Proceso Politica",
     "type": "rss",
     "url": "https://www.proceso.com.mx/rss/feed.html?r=9",
-    "enabled": true,
+    "enabled": false,
     "city_key": "mexico-city"
   },
   {
@@ -100,7 +100,7 @@
     "name": "Milenio RSS",
     "type": "rss",
     "url": "https://www.milenio.com/rss",
-    "enabled": true,
+    "enabled": false,
     "city_key": "mexico-city"
   },
   {
@@ -116,6 +116,14 @@
     "name": "US Embassy Alerts (Mexico)",
     "type": "rss",
     "url": "https://mx.usembassy.gov/category/alert/feed/",
+    "enabled": true,
+    "city_key": "mexico-city"
+  },
+  {
+    "source_key": "infobae_cdmx_mexico_city",
+    "name": "Infobae CDMX",
+    "type": "rss",
+    "url": "https://www.infobae.com/arc/outboundfeeds/rss/tags_slug/cdmx/?outputType=xml",
     "enabled": true,
     "city_key": "mexico-city"
   }

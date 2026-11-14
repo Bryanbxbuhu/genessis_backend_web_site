@@ -201,14 +201,10 @@ class DataStore(ABC):
         pass
     
     @abstractmethod
-    def purge_old_feed_items(self, days: int, city_key: Optional[str] = None) -> int:
+    def purge_stale_feed_items(self, days: int = 30, max_rows: int = 5000, batch_size: int = 200) -> int:
         """
-        Delete feed items older than specified number of days.
-        
-        Args:
-            days: Delete items older than this many days
-            city_key: Optional city filter (only purge items for this city)
-            
+        Delete feed items no city links to that no feed has returned for `days`.
+
         Returns:
             Number of items deleted
         """

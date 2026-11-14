@@ -40,19 +40,11 @@
     "city_key": "lisbon"
   },
   {
-    "source_key": "lisbon_meteoalarm_europe",
-    "name": "Meteoalarm Europe (Legacy RSS)",
-    "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-europe",
-    "enabled": true,
-    "city_key": "lisbon"
-  },
-  {
     "source_key": "lisbon_bbc_forecast_3day",
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/2267057",
-    "enabled": true,
+    "enabled": false,
     "city_key": "lisbon"
   },
   {
@@ -60,7 +52,17 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/2267057",
-    "enabled": true,
+    "enabled": false,
     "city_key": "lisbon"
+  },
+  {
+    "source_key": "lisbon_meteoalarm_portugal",
+    "name": "Meteoalarm Portugal (Lisbon)",
+    "type": "rss",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-portugal",
+    "enabled": true,
+    "city_key": "lisbon",
+    "tags": ["weather", "meteoalarm", "country:PT", "format:atom"],
+    "area_filter": ["Lisboa"]
   }
 ]

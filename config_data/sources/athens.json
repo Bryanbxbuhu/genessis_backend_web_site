@@ -13,7 +13,7 @@
     "name": "GTP Greece Travel News",
     "type": "rss",
     "url": "https://news.gtp.gr/feed/",
-    "enabled": true,
+    "enabled": false,
     "city_key": "athens",
     "tags": ["language:en", "country:GR", "category:travel"]
   },
@@ -41,25 +41,26 @@
     "name": "U.S. Embassy Greece Alerts",
     "type": "rss",
     "url": "https://gr.usembassy.gov/category/alert/feed/",
-    "enabled": false,
+    "enabled": true,
     "city_key": "athens",
     "tags": ["official_alert", "language:en", "country:GR"]
   },
   {
     "source_key": "athens_meteoalarm_greece",
-    "name": "Meteoalarm Greece Atom Feed",
+    "name": "Meteoalarm Greece (Attica)",
     "type": "rss",
     "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-greece",
     "enabled": true,
     "city_key": "athens",
-    "tags": ["weather", "meteoalarm", "country:GR", "format:atom"]
+    "tags": ["weather", "meteoalarm", "country:GR", "format:atom"],
+    "area_filter": ["Attiki", "Attica"]
   },
   {
     "source_key": "athens_bbc_forecast_3day",
     "name": "BBC Weather Athens 3 Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/264371",
-    "enabled": true,
+    "enabled": false,
     "city_key": "athens",
     "tags": ["weather", "country:GR"]
   },
@@ -68,7 +69,7 @@
     "name": "BBC Weather Athens Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/264371",
-    "enabled": true,
+    "enabled": false,
     "city_key": "athens",
     "tags": ["weather", "country:GR"]
   },
@@ -81,5 +82,29 @@
     "enabled": true,
     "city_key": "athens",
     "tags": ["bing", "news_search", "language:en", "language:el", "country:GR"]
+  },
+  {
+    "source_key": "athenstransport",
+    "name": "Athens Transport",
+    "type": "rss",
+    "url": "https://www.athenstransport.com/feed/",
+    "enabled": true,
+    "city_key": "athens"
+  },
+  {
+    "source_key": "athina984",
+    "name": "Athina 9.84 (City of Athens Radio)",
+    "type": "rss",
+    "url": "https://www.athina984.gr/feed/",
+    "enabled": true,
+    "city_key": "athens"
+  },
+  {
+    "source_key": "keeptalkinggreece",
+    "name": "Keep Talking Greece",
+    "type": "rss",
+    "url": "https://www.keeptalkinggreece.com/feed/",
+    "enabled": true,
+    "city_key": "athens"
   }
 ]

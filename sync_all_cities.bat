@@ -22,5 +22,5 @@ echo ============================================================
 echo Sync Complete! All cities now have the latest news.
 echo ============================================================
 echo.
-echo To regenerate reports, run: python scripts\generate_all_reports.py
+echo To regenerate reports, run: python run_report.py --all --skip-pdf
 pause

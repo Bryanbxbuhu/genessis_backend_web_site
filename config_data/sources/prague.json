@@ -102,15 +102,7 @@
     "type": "rss",
     "url": "https://policie.gov.cz/script/rss.aspx?nid=10206",
     "fallback_url": "http://www.policie.cz/script/rss.aspx?nid=10206",
-    "enabled": true,
-    "city_key": "prague"
-  },
-  {
-    "source_key": "prague_meteoalarm_europe",
-    "name": "Meteoalarm Europe (Legacy RSS)",
-    "type": "rss",
-    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-rss-europe",
-    "enabled": true,
+    "enabled": false,
     "city_key": "prague"
   },
   {
@@ -118,7 +110,7 @@
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/3067696",
-    "enabled": true,
+    "enabled": false,
     "city_key": "prague"
   },
   {
@@ -126,6 +118,24 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/3067696",
+    "enabled": false,
+    "city_key": "prague"
+  },
+  {
+    "source_key": "prague_meteoalarm_czechia",
+    "name": "Meteoalarm Czechia (Prague)",
+    "type": "rss",
+    "url": "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-czechia",
+    "enabled": true,
+    "city_key": "prague",
+    "tags": ["weather", "meteoalarm", "country:CZ", "format:atom"],
+    "area_filter": ["Praha", "Prague"]
+  },
+  {
+    "source_key": "expats_cz",
+    "name": "Expats.cz",
+    "type": "rss",
+    "url": "https://www.expats.cz/feed",
     "enabled": true,
     "city_key": "prague"
   }

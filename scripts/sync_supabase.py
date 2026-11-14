@@ -20,6 +20,7 @@ Supports different sync modalities:
 
 import argparse
 import sys
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -1141,12 +1142,18 @@ def fetch_rss_feed(
     fallback_url: str | None = None,
     locale_hint: str | None = None,
     status_out: Dict[str, Any] | None = None,
+    area_filter: List[str] | None = None,
 ) -> List[FeedItem]:
     """Fetch RSS feed and convert to FeedItem objects.
 
     When config.FILTER_BY_KEYWORDS is True, filters to travel-relevant items only.
     Set bypass_keyword_filter=True for official alert sources (for example embassy alerts)
     so items are not dropped solely by keyword-model relevance.
+
+    area_filter narrows a country-wide CAP alert feed (Meteoalarm) to entries
+    whose title or area names one of the given places. Within the area, orange
+    and red warnings (CAP severity Severe/Extreme) are kept as official alerts;
+    routine yellow warnings still go through the keyword filter.
     """
     import feedparser
     import hashlib
@@ -1196,7 +1203,17 @@ def fetch_rss_feed(
                 "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
             }
             try:
-                return request_session.get(url, headers=headers, timeout=20)
+                response = request_session.get(url, headers=headers, timeout=20)
+                if response.status_code in (429, 503):
+                    # Hosts serving several of a city's feeds (berlin.de,
+                    # richmond.com) throttle back-to-back requests. Wait as
+                    # asked, within reason, and try once more.
+                    retry_after = response.headers.get("Retry-After", "")
+                    delay = min(int(retry_after), 15) if retry_after.isdigit() else 5
+                    print(f"   WARN {feed_name} returned HTTP {response.status_code}; retrying in {delay}s")
+                    time.sleep(delay)
+                    response = request_session.get(url, headers=headers, timeout=20)
+                return response
             except Exception as exc:
                 print(f"   WARN Failed to fetch {feed_name} ({url}): {exc}")
                 return None
@@ -1299,6 +1316,7 @@ def fetch_rss_feed(
 
         items = []
         skipped_low_relevance = 0
+        skipped_out_of_area = 0
         now = datetime.now(timezone.utc)
         lang = locale_hint or "en"
 
@@ -1318,6 +1336,22 @@ def fetch_rss_feed(
                     content = entry.get('content_html') or entry.get('content:encoded') or ''
                 description = entry.get('summary', entry.get('description', ''))
                 summary = content if content else description
+
+                entry_bypass = bypass_keyword_filter
+                if area_filter:
+                    area_text = f"{title} {entry.get('cap_areadesc') or ''}".casefold()
+                    if not any(place.casefold() in area_text for place in area_filter):
+                        skipped_out_of_area += 1
+                        continue
+                    severity = str(entry.get('cap_severity') or '').lower()
+                    entry_bypass = entry_bypass or severity in ("severe", "extreme")
+                    if not summary and entry.get('cap_event'):
+                        # CAP entries carry no description; give the report the timing.
+                        summary = (
+                            f"{entry.get('cap_event')}. In effect from "
+                            f"{entry.get('cap_onset') or entry.get('cap_effective')} "
+                            f"until {entry.get('cap_expires')}."
+                        )
 
                 tags = entry.get('tags') or []
                 categories = []
@@ -1404,7 +1438,7 @@ def fetch_rss_feed(
                             or keyword_matches >= INGEST_MIN_KEYWORDS
                         )
 
-                if bypass_keyword_filter:
+                if entry_bypass:
                     sentinel = "__official_alert_bypass__"
                     matched_keywords = list(relevance.get("matched_keywords") or [])
                     regular_matches = list(relevance.get("regular_matches") or [])
@@ -1431,7 +1465,7 @@ def fetch_rss_feed(
                     is_relevant = True
 
                 # Skip items that are not travel-relevant at ingest time (when enabled)
-                if getattr(config, "FILTER_BY_KEYWORDS", True) and not bypass_keyword_filter:
+                if getattr(config, "FILTER_BY_KEYWORDS", True) and not entry_bypass:
                     if not is_relevant:
                         skipped_low_relevance += 1
                         continue
@@ -1455,7 +1489,7 @@ def fetch_rss_feed(
                     'travel_keywords_matched': relevance["matched_keywords"],
                     'travel_relevance_reason': relevance["reason"],
                     'is_critical': bool(relevance.get("is_critical")),
-                    'official_alert_bypass': bool(bypass_keyword_filter),
+                    'official_alert_bypass': bool(entry_bypass),
                 }
                 item = FeedItem(
                     id=f"{source_key}_{item_id}",
@@ -1481,6 +1515,8 @@ def fetch_rss_feed(
         kept_count = len(items)
         _set_status(items_returned_after_filtering=kept_count)
         skipped_note = f" (skipped {skipped_low_relevance} low-relevance)" if skipped_low_relevance else ""
+        if skipped_out_of_area:
+            skipped_note += f" ({skipped_out_of_area} outside {', '.join(area_filter)})"
         print(f"   OK Retrieved {kept_count} travel-relevant items from {feed_name}{skipped_note}; locale used: {lang}")
         return items
 
@@ -1909,6 +1945,104 @@ def sync_global_advisories(datastore) -> None:
         print(f"   âš  Failed to fetch/store US State Dept advisories: {e}")
 
 
+def purge_stale_feed_items(datastore) -> None:
+    """Enforce feed-item retention once per sync run (see the datastore method)."""
+    print()
+    print("Purging stale feed items...")
+    deleted = datastore.purge_stale_feed_items()
+    print(f"   OK Purged {deleted} feed items not linked to a city or seen in a feed for 30 days")
+
+
+def sync_weather_forecast(
+    city_key: str,
+    city_config: Dict,
+    datastore,
+    reporter: Any = None,
+) -> bool:
+    """
+    Fetch and store the Open-Meteo forecast for a city.
+
+    Skips the fetch while the stored forecast is within the cache TTL.
+
+    Returns:
+        True when a current forecast is stored for the city afterwards
+    """
+    print()
+    print(f"Checking weather forecast for {city_key}...")
+
+    ttl_hours = config.WEATHER_FORECAST_TTL_HOURS
+    status: Dict[str, Any] = {
+        "source_key": "open_meteo_forecast",
+        "name": "Open-Meteo Forecast",
+        "human_name": "Open-Meteo Forecast",
+        "city_key": city_key,
+        "status": "error",
+        "total_entries_parsed": 0,
+        "items_returned_after_filtering": 0,
+    }
+
+    def _finish(ok: bool) -> bool:
+        if reporter is not None:
+            reporter.add_record(status)
+        return ok
+
+    latest_forecast = datastore.get_latest_weather_forecast(city_key, provider="open_meteo")
+    fetched_at_str = (latest_forecast or {}).get("fetched_at")
+    if fetched_at_str:
+        fetched_at = datetime.fromisoformat(fetched_at_str.replace("Z", "+00:00"))
+        age_hours = (datetime.now(timezone.utc) - fetched_at).total_seconds() / 3600
+        if age_hours < ttl_hours:
+            print(f"   OK Weather forecast is fresh ({age_hours:.1f}h old, TTL: {ttl_hours}h)")
+            status.update({"status": "skipped", "error_message": f"cache_fresh:{age_hours:.1f}h"})
+            return _finish(True)
+
+    try:
+        from sources.open_meteo import fetch_open_meteo_forecast
+
+        weather_items = fetch_open_meteo_forecast(
+            city_name=city_config["name"],
+            city_key=city_key,
+            lat=city_config.get("latitude"),
+            lon=city_config.get("longitude"),
+            timezone_str=city_config.get("timezone", "America/New_York"),
+        )
+        if not weather_items:
+            # The fetcher logs the cause and returns no items on failure.
+            status["error_message"] = "no_forecast_returned"
+            return _finish(False)
+
+        raw_forecast = weather_items[0].raw  # single forecast item
+        current = raw_forecast.get("current", {})
+        stored = datastore.upsert_weather_forecast(
+            city_key=city_key,
+            provider="open_meteo",
+            raw=raw_forecast,
+            # Indexed fields are metric; the API is queried in US units.
+            extracted_fields={
+                "current_temp_c": (current.get("temperature_2m", 0) - 32) * 5 / 9,
+                "current_wind_kph": current.get("wind_speed_10m", 0) * 1.60934,
+                "current_precip_mm": current.get("precipitation", 0) * 25.4,
+            },
+        )
+        if not stored:
+            status["error_message"] = "forecast_store_failed"
+            return _finish(False)
+
+        status.update(
+            {
+                "status": "ok",
+                "total_entries_parsed": len(weather_items),
+                "items_returned_after_filtering": len(weather_items),
+                "error_message": None,
+            }
+        )
+        return _finish(True)
+    except Exception as e:
+        print(f"   WARN Failed to fetch weather forecast: {e}")
+        status["error_message"] = str(e)
+        return _finish(False)
+
+
 def sync_city(
     city_key: str,
     city_config: Dict,
@@ -2083,6 +2217,7 @@ def sync_city(
             fallback_url=fallback_url,
             locale_hint=city_config.get("language"),
             status_out=status_out,
+            area_filter=source.get("area_filter"),
         )
 
         # Tag items with city_key
@@ -2300,85 +2435,9 @@ def sync_city(
     # --------------------------------------------------------------------
     # 5. Open-Meteo Weather Forecast (stored in weather_forecasts table)
     # --------------------------------------------------------------------
-    
-    print(f"\nâ›… Checking weather forecast for {city_key}...")
-    
-    # Check if latest forecast is still fresh (within TTL)
-    from config import WEATHER_FORECAST_TTL_HOURS, WEATHER_FORECAST_RETENTION_DAYS
-    latest_forecast = datastore.get_latest_weather_forecast(city_key, provider="open_meteo")
-    
-    skip_fetch = False
-    weather_status: Dict[str, Any] = {
-        "source_key": "open_meteo_forecast",
-        "name": "Open-Meteo Forecast",
-        "human_name": "Open-Meteo Forecast",
-        "city_key": city_key,
-        "status": "ok",
-        "total_entries_parsed": 0,
-        "items_returned_after_filtering": 0,
-    }
-    if latest_forecast:
-        fetched_at_str = latest_forecast.get('fetched_at')
-        if fetched_at_str:
-            fetched_at = datetime.fromisoformat(fetched_at_str.replace('Z', '+00:00'))
-            age_hours = (datetime.now(timezone.utc) - fetched_at).total_seconds() / 3600
-            if age_hours < WEATHER_FORECAST_TTL_HOURS:
-                print(f"   âœ“ Weather forecast is fresh ({age_hours:.1f}h old, TTL: {WEATHER_FORECAST_TTL_HOURS}h)")
-                skip_fetch = True
-                weather_status.update(
-                    {
-                        "status": "skipped",
-                        "error_message": f"cache_fresh:{age_hours:.1f}h",
-                    }
-                )
-    
-    if not skip_fetch:
-        try:
-            from sources.open_meteo import fetch_open_meteo_forecast
-            
-            weather_items = fetch_open_meteo_forecast(
-                city_name=city_name,
-                city_key=city_key,
-                lat=lat,
-                lon=lon,
-                timezone_str=timezone_str,
-            )
-            weather_count = len(weather_items)
-            weather_status.update(
-                {
-                    "status": "ok",
-                    "total_entries_parsed": weather_count,
-                    "items_returned_after_filtering": weather_count,
-                    "error_message": None,
-                }
-            )
-            
-            # Store weather forecast in dedicated table (schema v2)
-            if weather_items:
-                weather_item = weather_items[0]  # Should be single forecast item
-                raw_forecast = weather_item.raw
-                
-                # Extract current conditions for indexed fields
-                current = raw_forecast.get('current', {})
-                extracted_fields = {
-                    'current_temp_c': (current.get('temperature_2m', 0) - 32) * 5/9,  # F to C
-                    'current_wind_kph': current.get('wind_speed_10m', 0) * 1.60934,  # mph to kph
-                    'current_precip_mm': current.get('precipitation', 0) * 25.4,  # in to mm
-                }
-                
-                datastore.upsert_weather_forecast(
-                    city_key=city_key,
-                    provider="open_meteo",
-                    raw=raw_forecast,
-                    extracted_fields=extracted_fields,
-                )
-            
-        except Exception as e:
-            print(f"   âœ— Failed to fetch weather forecast: {e}")
-            weather_status.update({"status": "error", "error_message": str(e)})
-    if reporter is not None:
-        reporter.add_record(weather_status)
-    
+
+    sync_weather_forecast(city_key, city_config, datastore, reporter=reporter)
+
     # ========================================================================
     # Store Feed Items
     # ========================================================================
@@ -2406,23 +2465,6 @@ def sync_city(
     # ========================================================================
     
     # Skip per-city advisory sync - advisories are synced globally in the --all path
-    
-    # ========================================================================
-    # Cleanup Old Data (30-day retention)
-    # ========================================================================
-    
-    if force:  # Only cleanup on full sync with --force
-        print(f"\nðŸ—‘ï¸  Cleaning up old data...")
-        try:
-            # Clean up feed items older than 30 days
-            cutoff_date = datetime.now(timezone.utc) - timedelta(days=30)
-            
-            if hasattr(datastore, 'cleanup_old_feed_items'):
-                deleted = datastore.cleanup_old_feed_items(cutoff_date)
-                print(f"   âœ“ Cleaned up {deleted} feed items older than 30 days")
-            
-        except Exception as e:
-            print(f"   âš  Cleanup failed: {e}")
     
     print(f"\nâœ… Sync complete for {city_key}")
     return True
@@ -2596,7 +2638,10 @@ Examples:
             
             if not success:
                 failed_cities.append(city_key)
-        
+
+        if args.force:
+            purge_stale_feed_items(datastore)
+
         if failed_cities:
             print(f"\nâš  Failed cities: {', '.join(failed_cities)}")
             return 1
@@ -2629,7 +2674,10 @@ Examples:
             context_only=args.context_only,
             force=args.force,
         )
-        
+
+        if args.force:
+            purge_stale_feed_items(datastore)
+
         return 0 if success else 1
 
 

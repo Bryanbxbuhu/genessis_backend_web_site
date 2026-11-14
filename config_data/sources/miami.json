@@ -20,7 +20,7 @@
     "name": "BBC Weather 3-Day Forecast",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/forecast/rss/3day/4164138",
-    "enabled": true,
+    "enabled": false,
     "city_key": "miami"
   },
   {
@@ -28,7 +28,7 @@
     "name": "BBC Weather Latest Observation",
     "type": "rss",
     "url": "https://weather-broker-cdn.api.bbci.co.uk/en/observation/rss/4164138",
-    "enabled": true,
+    "enabled": false,
     "city_key": "miami"
   },
   {
@@ -38,6 +38,22 @@
     "url": "https://www.miamidade.gov/global/transportation/web-component/rider-alerts.page",
     "wait_selector": "rider-alerts",
     "label": "transit_rider_alerts",
+    "enabled": true,
+    "city_key": "miami"
+  },
+  {
+    "source_key": "nbcmiami_local",
+    "name": "NBC 6 South Florida Local",
+    "type": "rss",
+    "url": "https://www.nbcmiami.com/news/local/feed/",
+    "enabled": true,
+    "city_key": "miami"
+  },
+  {
+    "source_key": "wsvn_miami",
+    "name": "WSVN 7News Miami",
+    "type": "rss",
+    "url": "https://wsvn.com/feed/",
     "enabled": true,
     "city_key": "miami"
   }
