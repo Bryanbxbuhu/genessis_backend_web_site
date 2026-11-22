@@ -260,10 +260,13 @@ def _upsert_emergency_numbers_into_city_context(
                 "display_name": city_config.get("name"),
             }
 
+        # Keep the snapshot's own fetched_at: this only adds emergency numbers,
+        # and re-stamping it would make stale infrastructure data look fresh.
+        fetched_at = getattr(existing_obj, "fetched_at", None) or datetime.now(timezone.utc)
         ctx_obj = CityContext(
             city_key=city_key,
             context=existing_ctx,
-            fetched_at=datetime.now(timezone.utc),
+            fetched_at=fetched_at,
         )
         return bool(datastore.upsert_city_context(ctx_obj))
     except Exception as e:

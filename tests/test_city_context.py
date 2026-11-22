@@ -50,3 +50,168 @@ class WebsiteFallbackTests(TestCase):
         self.tool._enrich_facility_websites(facilities, "Fixture City", "car rental")
         self.assertEqual(facilities[0]["website"], "https://fixture.example/location")
         self.assertEqual(self.tool._ddg_search_with_timeout.call_count, 2)
+
+
+class OverpassMirrorTests(TestCase):
+    """Regression for 2026-11-22: every city saved empty because only 2 of 3 mirrors were tried."""
+
+    BBOX = [15.9, 43.6, 16.0, 43.7]
+    PHARMACY = {"type": "node", "id": 1, "lat": 43.65, "lon": 15.95,
+                "tags": {"amenity": "pharmacy", "name": "Ljekarna Fixture"}}
+
+    def setUp(self):
+        from city_context import OVERPASS_INSTANCES, _OVERPASS_HEALTH
+        self.mirrors = OVERPASS_INSTANCES
+        saved = dict(_OVERPASS_HEALTH, failed=set(_OVERPASS_HEALTH["failed"]))
+        _OVERPASS_HEALTH.update(good=None, failed=set(), dead_sweeps=0)
+        self.addCleanup(_OVERPASS_HEALTH.update, saved)
+        self.tool = CityContextTool(datastore=Mock())
+        self.calls = []
+
+    def tearDown(self):
+        self.tool._session.close()
+
+    def _post_with(self, healthy, remark_on=()):
+        def post(url, data=None, timeout=None):
+            self.calls.append(url)
+            if url not in healthy and url not in remark_on:
+                raise ConnectionError(f"{url} down")
+            resp = Mock()
+            resp.raise_for_status.return_value = None
+            if url in remark_on:
+                resp.json.return_value = {"elements": [], "remark": "runtime error: Query timed out at line 3"}
+            else:
+                resp.json.return_value = {"elements": [self.PHARMACY]}
+            return resp
+        self.tool._session.post = post
+
+    def test_every_finder_walks_all_mirrors(self):
+        from city_context import _OVERPASS_HEALTH
+        finders = {
+            "find_hospitals": lambda: self.tool.find_hospitals(self.BBOX, city_name="Fixture"),
+            "find_pharmacies": lambda: self.tool.find_pharmacies(self.BBOX, city_name="Fixture"),
+            "find_rental_cars": lambda: self.tool.find_rental_cars(self.BBOX, city_name="Fixture"),
+            "find_stores": lambda: self.tool.find_stores(self.BBOX, store_type="supermarket"),
+        }
+        self.tool._enrich_facility_websites = Mock()
+        self.tool._ddg_coverage_check = Mock(side_effect=lambda facilities, *a, **k: facilities)
+        for name, call in finders.items():
+            with self.subTest(finder=name):
+                _OVERPASS_HEALTH.update(good=None, failed=set(), dead_sweeps=0)
+                self.calls.clear()
+                self._post_with({self.mirrors[-1]})
+                try:
+                    call()
+                except Exception:
+                    pass  # result shaping is not under test here; the mirror walk is
+                self.assertEqual(self.calls, list(self.mirrors))
+
+    def test_server_side_timeout_remark_moves_to_next_mirror(self):
+        self._post_with({self.mirrors[1]}, remark_on={self.mirrors[0]})
+        found = self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.assertEqual(len(found), 1)
+        self.assertEqual(self.calls, list(self.mirrors[:2]))
+
+    def test_success_resets_breaker(self):
+        from city_context import _OVERPASS_HEALTH
+        self._post_with(set())
+        self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self._post_with({self.mirrors[0]})
+        self.assertEqual(len(self.tool.find_pharmacies(self.BBOX, city_name="Fixture")), 1)
+        self.assertEqual(_OVERPASS_HEALTH["dead_sweeps"], 0)
+
+    def test_health_carries_over_to_a_new_tool(self):
+        self._post_with({self.mirrors[-1]})
+        self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.calls.clear()
+        other = CityContextTool(datastore=Mock())
+        self.addCleanup(other._session.close)
+        other._session.post = self.tool._session.post
+        other.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.assertEqual(self.calls, [self.mirrors[-1]])
+
+    def test_last_mirror_is_reached_when_the_others_fail(self):
+        self._post_with({self.mirrors[-1]})
+        found = self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.assertEqual([p["name"] for p in found], ["Ljekarna Fixture"])
+        self.assertEqual(self.calls, list(self.mirrors))
+
+    def test_mirror_that_answered_is_tried_first_next_time(self):
+        self._post_with({self.mirrors[-1]})
+        self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.calls.clear()
+        self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.assertEqual(self.calls, [self.mirrors[-1]])
+
+    def test_overpass_is_skipped_after_three_dead_sweeps(self):
+        self._post_with(set())
+        for _ in range(5):
+            self.assertEqual(self.tool.find_pharmacies(self.BBOX, city_name="Fixture"), [])
+        self.assertEqual(len(self.calls), 3 * len(self.mirrors))
+
+
+class SnapshotProtectionTests(TestCase):
+    RESOLVED = {"lat": 43.65, "lon": 15.95, "bbox": [15.9, 43.6, 16.0, 43.7],
+                "country_code": "HR", "display_name": "Fixture City, Croatia"}
+
+    def _tool(self, existing):
+        store = Mock()
+        store.get_city_context.return_value = existing
+        store.is_city_context_fresh.return_value = False
+        tool = CityContextTool(datastore=store)
+        tool.geocode_location = Mock(return_value=dict(self.RESOLVED))
+        for name in ("find_hospitals", "find_pharmacies", "find_rental_cars", "find_stores"):
+            setattr(tool, name, Mock(return_value=[]))
+        tool._enrich_facility_websites = Mock()
+        self.addCleanup(tool._session.close)
+        return tool, store
+
+    def test_outage_does_not_overwrite_stored_context(self):
+        stale = Mock(context={"hospitals": [{"name": "Fixture General"}], "pharmacies": []})
+        tool, store = self._tool(stale)
+        ctx = tool.get_city_context("Fixture City", force_refresh=True, city_key="fixture")
+        store.upsert_city_context.assert_not_called()
+        self.assertEqual(ctx["hospitals"], [{"name": "Fixture General"}])
+
+    def test_outage_on_empty_database_saves_nothing(self):
+        tool, store = self._tool(None)
+        tool.get_city_context("Fixture City", force_refresh=True, city_key="fixture")
+        store.upsert_city_context.assert_not_called()
+
+    def test_geocoding_outage_returns_stored_context_without_saving(self):
+        stored = Mock(context={"hospitals": [{"name": "Fixture General"}], "pharmacies": []})
+        tool, store = self._tool(stored)
+        tool.geocode_location.return_value = None
+        ctx = tool.get_city_context("Fixture City", force_refresh=True, city_key="fixture")
+        store.upsert_city_context.assert_not_called()
+        self.assertEqual(ctx["hospitals"], [{"name": "Fixture General"}])
+
+    def test_emergency_only_snapshot_is_a_cache_miss(self):
+        stored = Mock(context={"emergency_numbers": {}, "emergency_contacts": {}, "resolved_location": {}})
+        tool, store = self._tool(stored)
+        store.is_city_context_fresh.return_value = True
+        self.assertIsNone(tool._load_city_cache("Fixture City", "fixture"))
+
+    def test_successful_lookup_is_saved(self):
+        tool, store = self._tool(None)
+        tool.find_hospitals.return_value = [{"name": "Fixture General", "lat": 43.65, "lon": 15.95}]
+        tool.get_city_context("Fixture City", force_refresh=True, city_key="fixture")
+        store.upsert_city_context.assert_called_once()
+
+
+class EmergencyUpsertTests(TestCase):
+    def test_existing_fetched_at_is_kept(self):
+        import pathlib
+        import sys
+        from datetime import datetime, timezone
+
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+        from sync_supabase import _upsert_emergency_numbers_into_city_context
+
+        old = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        store = Mock()
+        store.get_city_context.return_value = Mock(context={"hospitals": []}, fetched_at=old)
+        store.upsert_city_context.return_value = True
+        _upsert_emergency_numbers_into_city_context("fixture", {"country_code": "HR"}, store, force=True)
+        self.assertEqual(store.upsert_city_context.call_args[0][0].fetched_at, old)

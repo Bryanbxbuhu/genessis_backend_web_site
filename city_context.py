@@ -36,6 +36,20 @@ from storage.normalize import normalize_domain, is_aggregator_domain
 from emergency_numbers import get_emergency_contacts
 
 
+# Public Overpass mirrors, tried in order. They go slow or offline independently
+# (on 2026-11-22 the first two timed out from GitHub runners while the third
+# answered in under a second), so every query walks the whole list.
+OVERPASS_INSTANCES = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+
+# Mirror health for this process. The sync builds a new CityContextTool per
+# city, so it lives here to let later cities skip mirrors that already failed.
+_OVERPASS_HEALTH: Dict[str, object] = {"good": None, "failed": set(), "dead_sweeps": 0}
+
+
 class CityContextTool:
     """Fetch verified city context data (hospitals, geocoding) to prevent hallucinations."""
     
@@ -62,6 +76,44 @@ class CityContextTool:
         # Use provided datastore or get default
         self.datastore = datastore or get_datastore()
     
+    def _overpass_mirrors(self) -> List[str]:
+        """Mirrors in the order to try: the last one that answered first, failed ones last.
+
+        After three queries in a row fail on every mirror, return nothing so the
+        rest of the city's lookups skip Overpass instead of waiting out each
+        timeout; get_city_context lets the next city probe once more.
+        """
+        health = _OVERPASS_HEALTH
+        if health["good"] is None and health["failed"] >= set(OVERPASS_INSTANCES):
+            health["dead_sweeps"] += 1
+        if health["dead_sweeps"] >= 3:
+            if health["dead_sweeps"] == 3:
+                print("  WARN Every Overpass mirror failed 3 queries in a row; skipping Overpass for this city")
+            return []
+        return sorted(OVERPASS_INSTANCES, key=lambda u: (u != health["good"], u in health["failed"]))
+
+    def _overpass_post(self, url: str, query: str, timeout: int) -> Dict:
+        """POST one Overpass query to one mirror and record whether it answered."""
+        health = _OVERPASS_HEALTH
+        try:
+            resp = self._session.post(url, data={"data": query}, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            remark = str(data.get("remark") or "").lower()
+            if "runtime error" in remark or "timed out" in remark:
+                # Overpass reports server-side timeouts and memory limits as
+                # HTTP 200 with no elements; treat them as a failed mirror.
+                raise RuntimeError(f"Overpass remark: {remark[:120]}")
+        except Exception:
+            health["failed"].add(url)
+            if health["good"] == url:
+                health["good"] = None
+            raise
+        health["failed"].discard(url)
+        health["good"] = url
+        health["dead_sweeps"] = 0
+        return data
+
     def _save_city_cache(self, location: str, context_data: Dict, city_key: Optional[str] = None) -> None:
         """Save city context via datastore.
 
@@ -101,11 +153,15 @@ class CityContextTool:
         if context and self.datastore.is_city_context_fresh(city_key, self.cache_refresh_days):
             cached = context.context
             if isinstance(cached, dict):
+                # No hospitals and no pharmacies (or no such keys, as in the
+                # sync's emergency-numbers-only snapshot) is a cache miss, so
+                # the infrastructure lookup is retried.
                 hospitals = cached.get("hospitals")
                 pharmacies = cached.get("pharmacies")
-                if isinstance(hospitals, list) and isinstance(pharmacies, list):
-                    if not hospitals and not pharmacies:
-                        return None
+                if not (isinstance(hospitals, list) and hospitals) and not (
+                    isinstance(pharmacies, list) and pharmacies
+                ):
+                    return None
                 # Only fill if DB snapshot is missing emergency data.
                 if "emergency_contacts" not in cached and "emergency_numbers" not in cached:
                     resolved = cached.get("resolved_location") if isinstance(cached.get("resolved_location"), dict) else None
@@ -1064,15 +1120,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
             return []
         
         # Try multiple Overpass instances
-        overpass_instances = [
-            "https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
-        ]
+        overpass_instances = self._overpass_mirrors()
         
         all_facilities = []
         
-        for attempt in range(len(overpass_instances)):
+        for attempt, url in enumerate(overpass_instances):
             try:
                 bbox_str = f"{bbox[1]},{bbox[0]},{bbox[3]},{bbox[2]}"
                 
@@ -1106,10 +1158,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 out center 200;
                 """
                 
-                url = overpass_instances[attempt % len(overpass_instances)]
-                resp = self._session.post(url, data={"data": query}, timeout=30)
-                resp.raise_for_status()
-                data = resp.json()
+                data = self._overpass_post(url, query, timeout=30)
                 
                 # Non-essential services to exclude
                 excluded_services = {
@@ -1179,13 +1228,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 break  # Success
                 
             except Exception as e:
-                if attempt == 0:
-                    print(f"  WARN Hospital query attempt {attempt + 1} failed: {type(e).__name__}, trying alternate server...")
-                    time.sleep(2)
+                if attempt + 1 < len(overpass_instances):
+                    print(f"  WARN Hospital query failed on {urlparse(url).netloc} ({type(e).__name__}), trying next mirror...")
                     continue
-                else:
-                    print(f"  WARN Hospital query failed after {attempt + 1} attempts: {e}")
-                    return []
+                print(f"  WARN Hospital query failed on all {len(overpass_instances)} Overpass mirrors: {e}")
+                return []
         
         if not all_facilities:
             return []
@@ -1271,15 +1318,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         if not bbox or len(bbox) != 4:
             return []
         
-        overpass_instances = [
-            "https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
-        ]
+        overpass_instances = self._overpass_mirrors()
         
         all_pharmacies = []
         
-        for attempt in range(len(overpass_instances)):
+        for attempt, url in enumerate(overpass_instances):
             try:
                 bbox_str = f"{bbox[1]},{bbox[0]},{bbox[3]},{bbox[2]}"
                 
@@ -1293,10 +1336,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 out center 100;
                 """
                 
-                url = overpass_instances[attempt % len(overpass_instances)]
-                resp = self._session.post(url, data={"data": query}, timeout=20)
-                resp.raise_for_status()
-                data = resp.json()
+                data = self._overpass_post(url, query, timeout=20)
                 
                 for element in data.get("elements", []):
                     osm_id = element.get("id")
@@ -1347,13 +1387,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 break
                 
             except Exception as e:
-                if attempt == 0:
-                    print(f"  WARN Pharmacy query attempt {attempt + 1} failed, trying alternate server...")
-                    time.sleep(2)
+                if attempt + 1 < len(overpass_instances):
+                    print(f"  WARN Pharmacy query failed on {urlparse(url).netloc} ({type(e).__name__}), trying next mirror...")
                     continue
-                else:
-                    print(f"  WARN Pharmacy query failed: {e}")
-                    return []
+                print(f"  WARN Pharmacy query failed on all {len(overpass_instances)} Overpass mirrors: {e}")
+                return []
         
         # Deduplicate
         seen = set()
@@ -1399,15 +1437,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         if not bbox or len(bbox) != 4:
             return []
         
-        overpass_instances = [
-            "https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
-        ]
+        overpass_instances = self._overpass_mirrors()
         
         all_rentals = []
         
-        for attempt in range(len(overpass_instances)):
+        for attempt, url in enumerate(overpass_instances):
             try:
                 bbox_str = f"{bbox[1]},{bbox[0]},{bbox[3]},{bbox[2]}"
                 
@@ -1423,10 +1457,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 out center 100;
                 """
                 
-                url = overpass_instances[attempt % len(overpass_instances)]
-                resp = self._session.post(url, data={"data": query}, timeout=20)
-                resp.raise_for_status()
-                data = resp.json()
+                data = self._overpass_post(url, query, timeout=20)
                 
                 for element in data.get("elements", []):
                     osm_id = element.get("id")
@@ -1468,13 +1499,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 break
                 
             except Exception as e:
-                if attempt == 0:
-                    print(f"  WARN Rental car query attempt {attempt + 1} failed, trying alternate server...")
-                    time.sleep(2)
+                if attempt + 1 < len(overpass_instances):
+                    print(f"  WARN Rental car query failed on {urlparse(url).netloc} ({type(e).__name__}), trying next mirror...")
                     continue
-                else:
-                    print(f"  WARN Rental car query failed: {e}")
-                    return []
+                print(f"  WARN Rental car query failed on all {len(overpass_instances)} Overpass mirrors: {e}")
+                return []
         
         # Deduplicate by name and location
         seen = set()
@@ -1532,15 +1561,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         if not bbox or len(bbox) != 4:
             return []
         
-        overpass_instances = [
-            "https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
-        ]
+        overpass_instances = self._overpass_mirrors()
         
         all_stores = []
         
-        for attempt in range(len(overpass_instances)):
+        for attempt, url in enumerate(overpass_instances):
             try:
                 bbox_str = f"{bbox[1]},{bbox[0]},{bbox[3]},{bbox[2]}"
                 
@@ -1554,10 +1579,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 out center 100;
                 """
                 
-                url = overpass_instances[attempt % len(overpass_instances)]
-                resp = self._session.post(url, data={"data": query}, timeout=20)
-                resp.raise_for_status()
-                data = resp.json()
+                data = self._overpass_post(url, query, timeout=20)
                 
                 for element in data.get("elements", []):
                     osm_id = element.get("id")
@@ -1599,13 +1621,11 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 break
                 
             except Exception as e:
-                if attempt == 0:
-                    print(f"  WARN Store query attempt {attempt + 1} failed, trying alternate server...")
-                    time.sleep(2)
+                if attempt + 1 < len(overpass_instances):
+                    print(f"  WARN Store query failed on {urlparse(url).netloc} ({type(e).__name__}), trying next mirror...")
                     continue
-                else:
-                    print(f"  WARN Store query failed: {e}")
-                    return []
+                print(f"  WARN Store query failed on all {len(overpass_instances)} Overpass mirrors: {e}")
+                return []
         
         # Deduplicate
         seen = set()
@@ -1647,6 +1667,10 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         print(f"Fetching city context for: {location}")
         
         effective_city_key = (city_key or "").strip() or self._location_to_city_key(location)
+
+        # Half-open the Overpass breaker: each city gets one more probe.
+        if _OVERPASS_HEALTH["dead_sweeps"] >= 3:
+            _OVERPASS_HEALTH["dead_sweeps"] = 2
 
         # Check cache first (unless force refresh)
         if not force_refresh:
@@ -1721,9 +1745,22 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 "coverage_note": "Infrastructure data not available yet (geocoding failed).",
             }
 
-            # Still persist an empty snapshot so downstream runs/tests can verify
-            # the pipeline reached the datastore.
-            self._save_city_cache(location, context_data, city_key)
+            # Persist the empty snapshot only when there is nothing to lose, so a
+            # geocoding outage never replaces a city's stored infrastructure.
+            try:
+                existing = self.datastore.get_city_context(city_key)
+            except Exception:
+                existing = None
+            if existing is None:
+                self._save_city_cache(location, context_data, city_key)
+                return context_data
+            if isinstance(existing.context, dict):
+                # Return what is stored so callers (the curated_places sync) do
+                # not treat the outage as a city with no infrastructure.
+                stored = dict(existing.context)
+                stored.setdefault("emergency_contacts", context_data["emergency_contacts"])
+                stored.setdefault("airports", airports)
+                return stored
             return context_data
         
         print(f"  OK Geocoded: {resolved['display_name']}")
@@ -1733,11 +1770,21 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         # Extract city name for DDG searches (first part of display_name)
         city_name = resolved['display_name'].split(',')[0].strip()
         
-        # Load existing cache to preserve good data if new fetches fail
-        cached_data = self._load_city_cache(location, city_key) if force_refresh else None
+        # Keep the stored snapshot (whatever its age) so a category whose live
+        # lookup fails falls back to it instead of being saved empty.
+        cached_data = None
+        try:
+            existing = self.datastore.get_city_context(city_key)
+            if existing and isinstance(existing.context, dict):
+                cached_data = existing.context
+        except Exception:
+            cached_data = None
         
+        live_found = False
+
         # Step 2: Find hospitals
         hospitals = self.find_hospitals(resolved["bbox"], city_name=city_name, max_results=10)
+        live_found = live_found or bool(hospitals)
         if len(hospitals) == 0 and cached_data and len(cached_data.get('hospitals', [])) > 0:
             hospitals = cached_data['hospitals']
             print(f"  OK Complete: {len(hospitals)} facilities (from cache - API failed)")
@@ -1751,6 +1798,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
             max_results=10,
             country_code=resolved.get("country_code"),
         )
+        live_found = live_found or bool(pharmacies)
         if len(pharmacies) == 0 and cached_data and len(cached_data.get('pharmacies', [])) > 0:
             pharmacies = cached_data['pharmacies']
             print(f"  OK Found {len(pharmacies)} pharmacies (from cache - API failed)")
@@ -1767,6 +1815,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         
         # Step 5: Find supermarkets
         supermarkets = self.find_stores(resolved["bbox"], store_type="supermarket", max_results=10)
+        live_found = live_found or bool(supermarkets)
         if len(supermarkets) == 0 and cached_data and len(cached_data.get('supermarkets', [])) > 0:
             supermarkets = cached_data['supermarkets']
             print(f"  OK Found {len(supermarkets)} supermarkets (from cache - API failed)")
@@ -1775,6 +1824,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
         
         # Step 6: Find convenience stores
         convenience_stores = self.find_stores(resolved["bbox"], store_type="convenience", max_results=10)
+        live_found = live_found or bool(convenience_stores)
         if len(convenience_stores) == 0 and cached_data and len(cached_data.get('convenience_stores', [])) > 0:
             convenience_stores = cached_data['convenience_stores']
             print(f"  OK Found {len(convenience_stores)} convenience stores (from cache - API failed)")
@@ -1845,7 +1895,12 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 website = container.get("website")
                 print(f"    - {name}: {website}")
         
-        # Save to cache
+        # A lookup that found nothing at all is an Overpass outage, not an empty
+        # city: saving it would stamp the snapshot fresh and hide the failure.
+        if not live_found:
+            print("  WARN No infrastructure found live; stored city context left as is, the next sync retries")
+            return context_data
+
         self._save_city_cache(location, context_data, city_key)
         print(f"  OK Cached city context for {self.cache_refresh_days} days")
         
