@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Any, Tuple
 import hashlib
 import re
 import unicodedata
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from dataclasses import dataclass
 
 from storage import get_datastore
@@ -229,10 +229,12 @@ class ReportDataLoader:
         - City metadata (from cities table or config fallback)
         - City context (from city_context_snapshots)
         - Transit providers (from transit_snapshots)
-        - Weather forecast (from weather_forecasts)
         - Curated places by category (from curated_places)
-        - Feed items (from feed_items + feed_item_cities join)
         - Coverage flags
+
+        Weather and feed items are not loaded here: the report reads them
+        through its own paths, so the 'weather' and 'feed_items' keys stay
+        empty and are kept only for callers that expect them.
         
         Args:
             city_key: City identifier
@@ -243,9 +245,7 @@ class ReportDataLoader:
                 - city_row: City metadata
                 - context: City context snapshot data
                 - transit: Transit providers list
-                - weather: Weather forecast data
                 - curated_places: Dict by category (hospital, pharmacy, etc)
-                - feed_items: Recent feed items
                 - emergency_contacts: Emergency numbers
                 - coverage: Coverage tracking flags
         """
@@ -303,24 +303,6 @@ class ReportDataLoader:
             bundle['transit'] = []
             bundle['coverage']['transit'] = False
         
-        # Load weather from weather_forecasts
-        try:
-            response = self.datastore.client.table("weather_forecasts") \
-                .select("*") \
-                .eq("city_key", city_key) \
-                .order("fetched_at", desc=True) \
-                .limit(1) \
-                .execute()
-            
-            if response.data:
-                bundle['weather'] = response.data[0].get('raw', {})
-                bundle['coverage']['weather'] = True
-            else:
-                bundle['coverage']['weather'] = False
-        except Exception as e:
-            print(f"Warning: Failed to load weather: {e}")
-            bundle['coverage']['weather'] = False
-        
         # Load curated places by category
         target_country = self._resolve_country_code(
             city_key,
@@ -358,55 +340,6 @@ class ReportDataLoader:
         bundle['coverage']['hospitals'] = len(bundle['curated_places'].get('hospital', [])) > 0
         bundle['coverage']['pharmacies'] = len(bundle['curated_places'].get('pharmacy', [])) > 0
         bundle['coverage']['supermarkets'] = len(bundle['curated_places'].get('supermarket', [])) > 0
-        
-        # Load feed items using feed_item_cities join
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=window_hours)
-        try:
-            # Get feed item IDs for this city
-            mappings = self.datastore.client.table("feed_item_cities") \
-                .select("feed_item_id") \
-                .eq("city_key", city_key) \
-                .execute()
-            
-            if mappings.data:
-                item_ids = [m['feed_item_id'] for m in mappings.data]
-                
-                # Get feed items (fallback to fetched_at when published_at is missing)
-                items_by_id: Dict[str, Dict] = {}
-                response = (
-                    self.datastore.client.table("feed_items")
-                    .select("*")
-                    .in_("id", item_ids)
-                    .gte("published_at", cutoff.isoformat())
-                    .order("published_at", desc=True)
-                    .limit(200)  # Cap at 200 items
-                    .execute()
-                )
-                for row in (response.data or []):
-                    if row.get("id"):
-                        items_by_id[row["id"]] = row
-
-                # Fallback query for items without published_at
-                if len(items_by_id) < 200:
-                    fallback = (
-                        self.datastore.client.table("feed_items")
-                        .select("*")
-                        .in_("id", item_ids)
-                        .is_("published_at", "null")
-                        .gte("fetched_at", cutoff.isoformat())
-                        .order("fetched_at", desc=True)
-                        .limit(200)
-                        .execute()
-                    )
-                    for row in (fallback.data or []):
-                        if row.get("id") and row["id"] not in items_by_id:
-                            items_by_id[row["id"]] = row
-
-                bundle['feed_items'] = list(items_by_id.values())
-                bundle['coverage']['incidents'] = len(bundle['feed_items']) > 0
-        except Exception as e:
-            print(f"Warning: Failed to load feed items: {e}")
-            bundle['coverage']['incidents'] = False
         
         # Load emergency contacts
         from emergency_numbers import normalize_emergency_contacts

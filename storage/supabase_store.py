@@ -22,10 +22,14 @@ try:
     import httpx
     import truststore
     from supabase import create_client, Client, ClientOptions
+    from postgrest import ReturnMethod
+
+    MINIMAL = ReturnMethod.minimal
 except ImportError:
     create_client = None
     Client = None
     ClientOptions = None
+    MINIMAL = None
 
 from .base import DataStore, FeedItem, CityContext, TransitSnapshot
 from .normalize import normalize_domain
@@ -105,17 +109,17 @@ class SupabaseStore(DataStore):
             except Exception as e:
                 print(f"   WARN exec_sql failed, falling back to deletes: {e}")
 
-            self.client.table("feed_item_cities").delete().neq("city_key", "").execute()
-            self.client.table("feed_items").delete().neq(
+            self.client.table("feed_item_cities").delete(returning=MINIMAL).neq("city_key", "").execute()
+            self.client.table("feed_items").delete(returning=MINIMAL).neq(
                 "id",
                 "00000000-0000-0000-0000-000000000000",
             ).execute()
-            self.client.table("weather_forecasts").delete().neq(
+            self.client.table("weather_forecasts").delete(returning=MINIMAL).neq(
                 "id",
                 "00000000-0000-0000-0000-000000000000",
             ).execute()
-            self.client.table("city_context_snapshots").delete().neq("city_key", "").execute()
-            self.client.table("transit_snapshots").delete().neq("city_key", "").execute()
+            self.client.table("city_context_snapshots").delete(returning=MINIMAL).neq("city_key", "").execute()
+            self.client.table("transit_snapshots").delete(returning=MINIMAL).neq("city_key", "").execute()
             print("   OK Runtime tables cleared (reports preserved)")
             return True
         except Exception as e:
@@ -150,22 +154,22 @@ class SupabaseStore(DataStore):
             except Exception as e:
                 print(f"   WARN exec_sql failed, falling back to deletes: {e}")
 
-            self.client.table("feed_item_cities").delete().neq("city_key", "").execute()
-            self.client.table("feed_items").delete().neq(
+            self.client.table("feed_item_cities").delete(returning=MINIMAL).neq("city_key", "").execute()
+            self.client.table("feed_items").delete(returning=MINIMAL).neq(
                 "id",
                 "00000000-0000-0000-0000-000000000000",
             ).execute()
-            self.client.table("weather_forecasts").delete().neq(
+            self.client.table("weather_forecasts").delete(returning=MINIMAL).neq(
                 "id",
                 "00000000-0000-0000-0000-000000000000",
             ).execute()
-            self.client.table("city_context_snapshots").delete().neq("city_key", "").execute()
-            self.client.table("transit_snapshots").delete().neq("city_key", "").execute()
-            self.client.table("curated_places").delete().neq(
+            self.client.table("city_context_snapshots").delete(returning=MINIMAL).neq("city_key", "").execute()
+            self.client.table("transit_snapshots").delete(returning=MINIMAL).neq("city_key", "").execute()
+            self.client.table("curated_places").delete(returning=MINIMAL).neq(
                 "id",
                 "00000000-0000-0000-0000-000000000000",
             ).execute()
-            self.client.table("sources").delete().neq("source_key", "").execute()
+            self.client.table("sources").delete(returning=MINIMAL).neq("source_key", "").execute()
             print("   OK Tables cleared (reports preserved)")
             return True
         except Exception as e:
@@ -221,7 +225,7 @@ class SupabaseStore(DataStore):
                     "longitude": city.get("longitude"),
                     "timezone": city.get("timezone"),
                 }
-                self.client.table("cities").upsert(city_row, on_conflict="city_key").execute()
+                self.client.table("cities").upsert(city_row, on_conflict="city_key", returning=MINIMAL).execute()
             print(f"   ✓ Cities seeded")
             
             # Upsert sources
@@ -245,7 +249,7 @@ class SupabaseStore(DataStore):
                     "city_key": source.get("city_key"),
                     "tags": tags,
                 }
-                self.client.table("sources").upsert(source_row, on_conflict="source_key").execute()
+                self.client.table("sources").upsert(source_row, on_conflict="source_key", returning=MINIMAL).execute()
             print(f"   ✓ Sources seeded")
             
             # Reload schema cache to ensure new data is visible
@@ -387,6 +391,11 @@ class SupabaseStore(DataStore):
                         return True
             return False
 
+        cache = self.__dict__.get("_source_items_cache")
+        if cache:
+            for key in [k for k in cache if k[0] == source_key]:
+                del cache[key]
+
         try:
             fetched_at = datetime.now(timezone.utc)
             published_iso = None
@@ -439,24 +448,24 @@ class SupabaseStore(DataStore):
                 # Update existing
                 row["id"] = existing_id
                 try:
-                    self.client.table("feed_items").update(row).eq("id", existing_id).execute()
+                    self.client.table("feed_items").update(row, returning=MINIMAL).eq("id", existing_id).execute()
                 except Exception as exc:
                     if self._feed_item_optional_columns is not False and _is_missing_column_error(exc):
                         self._feed_item_optional_columns = False
                         row = _strip_optional_fields(row)
-                        self.client.table("feed_items").update(row).eq("id", existing_id).execute()
+                        self.client.table("feed_items").update(row, returning=MINIMAL).eq("id", existing_id).execute()
                     else:
                         raise
                 return existing_id
             else:
                 # Insert new
                 try:
-                    response = self.client.table("feed_items").insert(row).execute()
+                    response = self.client.table("feed_items").insert(row).select("id").execute()
                 except Exception as exc:
                     if self._feed_item_optional_columns is not False and _is_missing_column_error(exc):
                         self._feed_item_optional_columns = False
                         row = _strip_optional_fields(row)
-                        response = self.client.table("feed_items").insert(row).execute()
+                        response = self.client.table("feed_items").insert(row).select("id").execute()
                     else:
                         raise
                 if response.data:
@@ -487,7 +496,7 @@ class SupabaseStore(DataStore):
             }
             
             # Upsert: ON CONFLICT (feed_item_id, city_key) DO UPDATE SET match_meta=EXCLUDED.match_meta
-            self.client.table("feed_item_cities").upsert(row, on_conflict="feed_item_id,city_key").execute()
+            self.client.table("feed_item_cities").upsert(row, on_conflict="feed_item_id,city_key", returning=MINIMAL).execute()
             return True
         except Exception as e:
             print(f"Warning: Failed to link item to city: {e}")
@@ -513,6 +522,14 @@ class SupabaseStore(DataStore):
             List of FeedItem objects, newest first
         """
         try:
+            # Full-table reads by source (travel advisories) repeat with the
+            # same arguments several times per report; serve repeats from
+            # memory. upsert_feed_item drops a source's entries on write.
+            cache = self.__dict__.setdefault("_source_items_cache", {})
+            cache_key = (source_key, limit) if not since_hours and not city_key else None
+            if cache_key in cache:
+                return list(cache[cache_key])
+
             cutoff = None
             if since_hours:
                 cutoff = datetime.now(timezone.utc) - timedelta(hours=since_hours)
@@ -634,6 +651,8 @@ class SupabaseStore(DataStore):
             if limit:
                 items = items[:limit]
 
+            if cache_key is not None:
+                cache[cache_key] = list(items)
             return items
             
         except Exception as e:
@@ -930,15 +949,15 @@ class SupabaseStore(DataStore):
             if rows:
                 keep_id = rows[0]["id"]
 
-                self.client.table("weather_forecasts").update(payload).eq("id", keep_id).execute()
+                self.client.table("weather_forecasts").update(payload, returning=MINIMAL).eq("id", keep_id).execute()
 
                 extra_ids = [r["id"] for r in rows[1:] if r.get("id")]
                 if extra_ids:
-                    self.client.table("weather_forecasts").delete().in_("id", extra_ids).execute()
+                    self.client.table("weather_forecasts").delete(returning=MINIMAL).in_("id", extra_ids).execute()
 
                 return True
 
-            self.client.table("weather_forecasts").insert(payload).execute()
+            self.client.table("weather_forecasts").insert(payload, returning=MINIMAL).execute()
             return True
 
         except Exception as e:
@@ -1004,7 +1023,7 @@ class SupabaseStore(DataStore):
                 "fetched_at": context.fetched_at.isoformat(),
             }
             
-            self.client.table("city_context_snapshots").upsert(row, on_conflict="city_key").execute()
+            self.client.table("city_context_snapshots").upsert(row, on_conflict="city_key", returning=MINIMAL).execute()
             return True
             
         except Exception as e:
@@ -1043,7 +1062,7 @@ class SupabaseStore(DataStore):
                 "fetched_at": snapshot.fetched_at.isoformat(),
             }
             
-            self.client.table("transit_snapshots").upsert(row, on_conflict="city_key").execute()
+            self.client.table("transit_snapshots").upsert(row, on_conflict="city_key", returning=MINIMAL).execute()
             return True
             
         except Exception as e:
@@ -1484,13 +1503,13 @@ class SupabaseStore(DataStore):
 
                 if row_id:
                     try:
-                        self.client.table("curated_places").update(updates).eq("id", row_id).execute()
+                        self.client.table("curated_places").update(updates, returning=MINIMAL).eq("id", row_id).execute()
                     except Exception as exc:
                         if self._curated_place_optional_columns is not False and _is_missing_column_error(exc):
                             self._curated_place_optional_columns = False
                             updates = _strip_optional_fields(updates)
                             if updates:
-                                self.client.table("curated_places").update(updates).eq("id", row_id).execute()
+                                self.client.table("curated_places").update(updates, returning=MINIMAL).eq("id", row_id).execute()
                         else:
                             raise
                     return True
@@ -1514,12 +1533,12 @@ class SupabaseStore(DataStore):
             if self._curated_place_optional_columns is False:
                 payload = _strip_optional_fields(payload)
             try:
-                self.client.table("curated_places").insert(payload).execute()
+                self.client.table("curated_places").insert(payload, returning=MINIMAL).execute()
             except Exception as exc:
                 if self._curated_place_optional_columns is not False and _is_missing_column_error(exc):
                     self._curated_place_optional_columns = False
                     payload = _strip_optional_fields(payload)
-                    self.client.table("curated_places").insert(payload).execute()
+                    self.client.table("curated_places").insert(payload, returning=MINIMAL).execute()
                 else:
                     raise
             return True
@@ -1575,7 +1594,7 @@ class SupabaseStore(DataStore):
                 "updated_by": updated_by,
             }
             
-            self.client.table("city_reports").upsert(row, on_conflict="city_key").execute()
+            self.client.table("city_reports").upsert(row, on_conflict="city_key", returning=MINIMAL).execute()
             return True
             
         except Exception as e:
@@ -1803,7 +1822,7 @@ class SupabaseStore(DataStore):
                 item_ids = [row["id"] for row in (response.data or []) if row.get("id")]
                 if not item_ids:
                     break
-                self.client.table("feed_items").delete().in_("id", item_ids).execute()
+                self.client.table("feed_items").delete(returning=MINIMAL).in_("id", item_ids).execute()
                 deleted += len(item_ids)
         except Exception as e:
             print(f"   WARN Stale feed item purge stopped early: {e}")

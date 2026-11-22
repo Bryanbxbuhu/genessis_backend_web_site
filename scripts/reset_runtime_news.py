@@ -40,6 +40,7 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from storage import get_datastore
+from postgrest import ReturnMethod
 
 
 def reset_runtime_news() -> bool:
@@ -104,10 +105,10 @@ def reset_runtime_news() -> bool:
             print("\n🗑️  Truncating via direct table access...")
             
             # Delete all records (CASCADE should handle feed_item_cities)
-            datastore.client.table("feed_items").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+            datastore.client.table("feed_items").delete(returning=ReturnMethod.minimal).neq("id", "00000000-0000-0000-0000-000000000000").execute()
             print("   ✓ feed_items cleared")
             
-            datastore.client.table("weather_forecasts").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+            datastore.client.table("weather_forecasts").delete(returning=ReturnMethod.minimal).neq("id", "00000000-0000-0000-0000-000000000000").execute()
             print("   ✓ weather_forecasts cleared")
             
             

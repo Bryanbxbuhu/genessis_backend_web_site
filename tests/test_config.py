@@ -36,3 +36,24 @@ class ConfigTests(unittest.TestCase):
     def test_model_override_and_rapidapi_alias_are_preserved(self):
         result = self.load_config({"OPENAI_MODEL": " custom-model ", "RAPID_API_KEY": "fixture"})
         self.assertEqual(result, ["custom-model", "", "fixture"])
+
+
+class DeployComposeTests(unittest.TestCase):
+    def test_rendered_compose_is_current(self):
+        sys.path.insert(0, str(ROOT / "deploy" / "vps"))
+        try:
+            from render_compose import RENDERED, render
+        finally:
+            sys.path.pop(0)
+        self.assertEqual(
+            RENDERED.read_text(encoding="utf-8").replace("\r\n", "\n"),
+            render(),
+            "deploy/vps/compose.rendered.yml is stale: run python deploy/vps/render_compose.py",
+        )
+
+    def test_rendered_compose_contains_no_secret_values(self):
+        text = (ROOT / "deploy" / "vps" / "compose.rendered.yml").read_text(encoding="utf-8")
+        for name in ("POSTGRES_PASSWORD", "AUTHENTICATOR_PASSWORD", "JWT_SECRET"):
+            for line in text.splitlines():
+                if f"{name}:" in line or f"{name}=" in line:
+                    self.assertIn("${", line, f"{name} must come from the environment: {line.strip()}")

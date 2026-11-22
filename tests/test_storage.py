@@ -59,3 +59,63 @@ class StaleFeedItemPurgeTests(TestCase):
         store = self._store([])
         self.query.execute.side_effect = RuntimeError("statement timeout")
         self.assertEqual(store.purge_stale_feed_items(), 0)
+
+
+class EgressTests(TestCase):
+    """Reads and writes that used to send whole tables back over the network."""
+
+    def _store(self, rows):
+        store = object.__new__(SupabaseStore)
+        store.client = Mock()
+        self.query = Mock()
+        for method in ("select", "eq", "order", "in_", "limit", "delete", "update", "insert", "upsert",
+                       "neq", "gte", "lt", "is_"):
+            getattr(self.query, method).return_value = self.query
+        self.query.not_ = self.query
+        self.query.execute.return_value = SimpleNamespace(data=rows)
+        store.client.table.return_value = self.query
+        return store
+
+    ADVISORY = [{"id": "1", "source_key": "us_travel_advisories", "title": "Croatia", "raw": {}}]
+
+    def test_full_table_source_read_is_served_from_memory(self):
+        store = self._store(self.ADVISORY)
+        first = store.get_feed_items(source_key="us_travel_advisories")
+        second = store.get_feed_items(source_key="us_travel_advisories")
+        self.assertEqual([i.title for i in first], [i.title for i in second])
+        self.assertEqual(self.query.execute.call_count, 1)
+
+    def test_city_or_time_scoped_reads_are_not_cached(self):
+        store = self._store(self.ADVISORY)
+        store.get_feed_items(source_key="local10_miami", since_hours=48)
+        store.get_feed_items(source_key="local10_miami", since_hours=48)
+        self.assertEqual(self.query.execute.call_count, 4)  # two queries per call
+
+    def test_writing_a_source_invalidates_its_cached_read(self):
+        store = self._store(self.ADVISORY)
+        store._feed_item_optional_columns = None
+        store.get_feed_items(source_key="us_travel_advisories")
+        store.upsert_feed_item(
+            source_key="us_travel_advisories", guid="g", url=None, title="t", summary="s", published_at=None
+        )
+        calls = self.query.execute.call_count
+        store.get_feed_items(source_key="us_travel_advisories")
+        self.assertEqual(self.query.execute.call_count, calls + 1)
+
+    def test_purge_delete_returns_no_rows(self):
+        from storage.supabase_store import MINIMAL
+
+        store = self._store([])
+        self.query.execute.side_effect = [SimpleNamespace(data=[{"id": "a"}]), SimpleNamespace(data=[]), SimpleNamespace(data=[])]
+        store.purge_stale_feed_items()
+        self.query.delete.assert_called_with(returning=MINIMAL)
+
+    def test_new_feed_item_insert_returns_only_its_id(self):
+        store = self._store([])
+        store._feed_item_optional_columns = None
+        self.query.execute.side_effect = [SimpleNamespace(data=[]), SimpleNamespace(data=[{"id": "new"}])]
+        new_id = store.upsert_feed_item(
+            source_key="s", guid="g", url=None, title="t", summary="", published_at=None
+        )
+        self.assertEqual(new_id, "new")
+        self.query.select.assert_called_with("id")

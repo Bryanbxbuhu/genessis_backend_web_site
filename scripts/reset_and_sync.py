@@ -31,6 +31,7 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from storage import get_datastore
+from postgrest import ReturnMethod
 import config
 from helpers.feed_sync_report import FeedSyncReporter
 from helpers.region_scope import normalize_region, select_city_keys_for_region
@@ -61,16 +62,16 @@ def reset_runtime_news(city_keys: Optional[List[str]] = None) -> bool:
         scoped_city_keys = [city_key for city_key in (city_keys or []) if city_key]
         if scoped_city_keys:
             print(f"\nClearing runtime data for scoped cities: {', '.join(scoped_city_keys)}")
-            datastore.client.table("feed_item_cities").delete().in_("city_key", scoped_city_keys).execute()
+            datastore.client.table("feed_item_cities").delete(returning=ReturnMethod.minimal).in_("city_key", scoped_city_keys).execute()
             print(f"   OK feed_item_cities links cleared for {len(scoped_city_keys)} city keys")
-            datastore.client.table("weather_forecasts").delete().in_("city_key", scoped_city_keys).execute()
+            datastore.client.table("weather_forecasts").delete(returning=ReturnMethod.minimal).in_("city_key", scoped_city_keys).execute()
             print(f"   OK weather_forecasts cleared for {len(scoped_city_keys)} city keys")
         else:
             print("\nClearing runtime data (preserves city context & config)...")
 
             # Clear the join table first. Relying on a cascading delete for a
             # large feed can exceed Supabase's statement timeout.
-            datastore.client.table("feed_item_cities").delete().neq("city_key", "").execute()
+            datastore.client.table("feed_item_cities").delete(returning=ReturnMethod.minimal).neq("city_key", "").execute()
             print("   OK feed_item_cities links cleared")
 
             # Delete all feed records after their city links are gone. A large
@@ -78,7 +79,7 @@ def reset_runtime_news(city_keys: Optional[List[str]] = None) -> bool:
             # timeout; retaining those now-unlinked rows is safe because report
             # queries require a feed_item_cities link.
             try:
-                datastore.client.table("feed_items").delete().neq(
+                datastore.client.table("feed_items").delete(returning=ReturnMethod.minimal).neq(
                     "id",
                     "00000000-0000-0000-0000-000000000000",
                 ).execute()
@@ -88,7 +89,7 @@ def reset_runtime_news(city_keys: Optional[List[str]] = None) -> bool:
                     raise
                 print("   WARN feed_items cleanup timed out; unlinked rows retained")
 
-            datastore.client.table("weather_forecasts").delete().neq(
+            datastore.client.table("weather_forecasts").delete(returning=ReturnMethod.minimal).neq(
                 "id",
                 "00000000-0000-0000-0000-000000000000",
             ).execute()

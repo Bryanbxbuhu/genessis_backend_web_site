@@ -1,0 +1,82 @@
+# Self-hosted replacement for the Supabase project: Postgres + PostgREST,
+# published by the server's existing Traefik at https://${API_HOST}/rest/v1
+# (the path supabase-py and supabase-js already use).
+#
+# After editing this file or an init script, run python deploy/vps/render_compose.py
+# and commit compose.rendered.yml (a test fails if it is stale). Hostinger's Docker
+# API deploys that rendered file from its raw GitHub URL at a commit SHA.
+# Secrets come from the project environment, never from this file:
+#   POSTGRES_PASSWORD, AUTHENTICATOR_PASSWORD, JWT_SECRET (>= 32 chars), API_HOST
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: genessis
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD:?AUTHENTICATOR_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    configs:
+      - source: initdb_roles
+        target: /docker-entrypoint-initdb.d/00-roles.sh
+      - source: initdb_schema
+        target: /docker-entrypoint-initdb.d/01-schema.sql
+      - source: initdb_partner_links
+        target: /docker-entrypoint-initdb.d/02-partner-links.sql
+      - source: initdb_grants
+        target: /docker-entrypoint-initdb.d/03-grants.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d genessis"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No published ports: Postgres is reachable only from this project's network.
+
+  rest:
+    image: postgrest/postgrest:v16.5
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Password via PGPASSWORD, not the URI: libpq would misparse '/', '@', '?' or '%'.
+      PGRST_DB_URI: postgres://authenticator@db:5432/genessis
+      PGPASSWORD: ${AUTHENTICATOR_PASSWORD:?AUTHENTICATOR_PASSWORD is required}
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      # Supabase caps responses at 1000 rows; keep that behavior.
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_LOG_LEVEL: warn
+    mem_limit: 256m
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=genessis-data_default
+      - traefik.http.routers.genessis-rest.rule=Host(`${API_HOST:?API_HOST is required}`) && PathPrefix(`/rest/v1`)
+      - traefik.http.routers.genessis-rest.entrypoints=websecure
+      - traefik.http.routers.genessis-rest.tls.certresolver=letsencrypt
+      - traefik.http.routers.genessis-rest.middlewares=genessis-rest-limit,genessis-rest-body,genessis-rest-strip
+      # Per-IP flood guard, set far above the pipeline's sequential request rate.
+      - traefik.http.middlewares.genessis-rest-limit.ratelimit.average=100
+      - traefik.http.middlewares.genessis-rest-limit.ratelimit.burst=300
+      # Reject oversized bodies before PostgREST buffers them in memory.
+      - traefik.http.middlewares.genessis-rest-body.buffering.maxRequestBodyBytes=10485760
+      - traefik.http.middlewares.genessis-rest-strip.stripprefix.prefixes=/rest/v1
+      - traefik.http.services.genessis-rest.loadbalancer.server.port=3000
+
+volumes:
+  pgdata:
+
+configs:
+  initdb_roles:
+    file: ./initdb/00-roles.sh
+  initdb_schema:
+    file: ../../db/schema_v3.sql
+  initdb_partner_links:
+    file: ../../db/migrate_partner_links.sql
+  initdb_grants:
+    file: ./initdb/03-grants.sql
