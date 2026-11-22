@@ -254,3 +254,21 @@ class EmergencyUpsertTests(TestCase):
         store.upsert_city_context.return_value = True
         _upsert_emergency_numbers_into_city_context("fixture", {"country_code": "HR"}, store, force=True)
         self.assertEqual(store.upsert_city_context.call_args[0][0].fetched_at, old)
+
+
+class CoverageCheckTests(TestCase):
+    def test_hospital_mentions_are_geocoded_into_the_list(self):
+        tool = CityContextTool(datastore=Mock())
+        self.addCleanup(tool._session.close)
+        tool._ddg_search_with_timeout = Mock(return_value=[
+            {"title": "Best hospitals", "body": "Fixture General Hospital leads the list."},
+        ])
+        tool._rate_limit_nominatim = Mock()
+        tool._is_hospital_or_urgent_care_result = Mock(return_value=True)
+        resp = Mock()
+        resp.raise_for_status.return_value = None
+        resp.json.return_value = [{"lat": "43.65", "lon": "15.95", "display_name": "Fixture"}]
+        tool._session.get = Mock(return_value=resp)
+        with patch("city_context.time.sleep"):
+            out = tool._ddg_coverage_check([], "Fixture City", [15.9, 43.6, 16.0, 43.7])
+        self.assertEqual([f["name"] for f in out], ["Fixture General Hospital"])

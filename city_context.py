@@ -1055,7 +1055,7 @@ Return JSON: {{"website": "https://..."}} with the OFFICIAL {facility_type} site
                 text = f"{r.get('title', '')} {r.get('body', '')}"
                 # Look for hospital/medical center names
                 hospital_patterns = [
-                    r'([A-Z][a-z]+(INFO:\s+[A-Z][a-z]+)*\s+(INFO:Hospital|Medical Center|Health System))'
+                    r'([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Hospital|Medical Center|Health System))'
                 ]
                 for pattern in hospital_patterns:
                     matches = re.findall(pattern, text)
