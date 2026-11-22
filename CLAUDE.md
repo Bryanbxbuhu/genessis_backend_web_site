@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Project Does
 
-A travel intelligence backend that ingests multi-source data (news, weather, travel advisories, local infrastructure), stores it in Supabase, and generates AI-enhanced city safety/intelligence reports. The system supports 22 cities across Americas, Europe, and Asia with daily regional scheduling.
+A travel intelligence backend that ingests multi-source data (news, weather, travel advisories, local infrastructure), stores it in a self-hosted Postgres (see Database Hosting), and generates AI-enhanced city safety/intelligence reports. The system supports 22 cities across Americas, Europe, and Asia with daily regional scheduling.
 
 ## Commands
 
@@ -55,7 +55,7 @@ Windows setup run Python from `.venv` (`.venv/Scripts/python.exe`).
 ### Data Flow
 
 ```
-Sources (RSS/JSON/API/Playwright) → sync_supabase.py → Supabase
+Sources (RSS/JSON/API/Playwright) → sync_supabase.py → Postgres (via PostgREST)
                                                            ↓
 run_report.py → travel_agent.py → Load city context + feed items from Supabase
                                 → OpenAI gpt-6-luna: reason over structured data
@@ -90,7 +90,31 @@ Cities and sources are **code-free JSON config** — adding a city requires no P
 - A city's `language` selects the keyword pack used to score its feeds. Packs for `fr`, `pt`, `es`, `de` are built into `news_relevance.py`; others live in `EXTRA_LOCALE_KEYWORDS` in `config.py`. A language without a pack scores local-language feeds with English keywords only (they yield nothing), so the registry tests reject it.
 - `config_data/curated_places_seed_websites.json` — Authoritative seed data for pharmacies, supermarkets, hospitals, rental cars (upserted on sync).
 
-### Database Schema (Supabase / PostgreSQL)
+### Database Hosting
+
+Since 2026-11-22 the database is self-hosted, not on Supabase (the Supabase
+project was restricted for exceeding its egress quota). It runs as the
+`genessis-data` Docker project on the VPS `srv1697359.hstgr.cloud`
+(187.77.208.121): Postgres 17 plus PostgREST v16, published by the server's
+Traefik at `https://srv1697359.hstgr.cloud/rest/v1`. Postgres itself is not
+reachable from outside the server.
+
+- The code still uses supabase-py and the `SUPABASE_URL` /
+  `SUPABASE_SERVICE_ROLE_KEY` names; only the values point at the VPS. The
+  keys are HS256 JWTs (`role: service_role` for the pipeline, `role: anon`
+  for the website) signed with the project's `JWT_SECRET`.
+- Deployment files are in `deploy/vps/`. After changing `docker-compose.yml`,
+  an init script, or the schema it inlines, run
+  `python deploy/vps/render_compose.py` and commit `compose.rendered.yml`.
+  Hostinger's Docker API deploys it by raw GitHub URL at a commit SHA,
+  because inline compose content is capped at 8192 characters.
+- Init scripts run only on an empty data volume. Schema changes to a live
+  database need a migration, not an edited init script.
+- After a database rebuild, run the "Full data sync (manual)" workflow with
+  `with_context` enabled to fill city context (hospitals, pharmacies, transit).
+- There is no `exec_sql` RPC on this server; reset paths fall back to deletes.
+
+### Database Schema (PostgreSQL)
 
 Key tables:
 - `cities` — City metadata registry

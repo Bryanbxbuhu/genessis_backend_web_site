@@ -2,6 +2,12 @@ name: Full data sync (manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      with_context:
+        description: "Also refresh city context (hospitals, pharmacies, stores, transit from OpenStreetMap). Slower; run after a database rebuild and about monthly."
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -9,7 +15,7 @@ permissions:
 jobs:
   sync-data:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -22,9 +28,13 @@ jobs:
           python -m pip install --upgrade "pip>=26.1.2" "setuptools>=83.0.0"
           python -m pip install --no-cache-dir -r requirements.txt
           python scripts/install_playwright.py --with-deps
-      - name: Reset and sync data (skip context)
-        run: |
-          python scripts/reset_and_sync.py
+      - name: Reset and sync data
+        run: python scripts/reset_and_sync.py ${{ inputs.with_context && '--with-context' || '' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY || secrets.RAPID_API_KEY }}
+          RAPID_API_KEY: ${{ secrets.RAPID_API_KEY || secrets.RAPIDAPI_KEY }}
+          WIKIMEDIA_CLIENT_ID: ${{ secrets.WIKIMEDIA_CLIENT_ID }}
+          WIKIMEDIA_CLIENT_SECRET: ${{ secrets.WIKIMEDIA_CLIENT_SECRET }}
