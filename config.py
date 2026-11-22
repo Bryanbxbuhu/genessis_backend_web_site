@@ -7,9 +7,12 @@ from config_registry import derive_rss_feeds, load_registry
 
 # Load local development secrets from .env.local only.
 # Intentionally do not load .env to avoid split-secret files and accidental commits.
+# .env.local wins over variables already set in the OS environment, so a stale
+# machine-wide SUPABASE_URL cannot silently point local runs at another database.
+# CI has no .env.local, so its secrets are unaffected.
 env_local_file = Path(__file__).parent / ".env.local"
 if env_local_file.exists():
-    load_dotenv(env_local_file, override=False)
+    load_dotenv(env_local_file, override=True)
 
 # Load credentials without requiring unrelated services during imports or tests.
 # Each service validates its own credentials when a client is constructed.

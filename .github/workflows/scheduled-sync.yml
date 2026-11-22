@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       with_context:
-        description: "Also refresh city context (hospitals, pharmacies, stores, transit from OpenStreetMap). Slower; run after a database rebuild and about monthly."
+        description: "Also refresh city context (hospitals, pharmacies, stores from OpenStreetMap). Public Overpass servers often throttle CI; the local run in CLAUDE.md is the usual way."
         type: boolean
         required: false
         default: false

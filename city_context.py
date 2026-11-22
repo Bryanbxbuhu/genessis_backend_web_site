@@ -14,6 +14,7 @@ Storage: Uses DataStore abstraction (file-based or Supabase) via storage.get_dat
 """
 
 import json
+import os
 import re
 import time
 from math import atan2, cos, radians, sin, sqrt
@@ -24,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import requests
 from ddgs import DDGS
 from openai import OpenAI
-from helpers.tls import verified_httpx_client
+from helpers.tls import system_trust_session, verified_httpx_client
 import config
 
 from helpers.store_chain_canonical import canonicalize_store_website, is_store_chain_name
@@ -49,13 +50,31 @@ OVERPASS_INSTANCES = (
 # city, so it lives here to let later cities skip mirrors that already failed.
 _OVERPASS_HEALTH: Dict[str, object] = {"good": None, "failed": set(), "dead_sweeps": 0}
 
+# Patience settings for runs that can afford to wait (the local infrastructure
+# sync). Defaults keep CI fast: no extra retries, the per-query timeouts below.
+# OVERPASS_CAPACITY_RETRIES: backoff retries on one mirror when it reports it is
+#   full (HTTP 429/502/503/504 or a server-side timeout remark).
+# OVERPASS_READ_TIMEOUT: minimum read timeout in seconds for every query.
+_OVERPASS_BUSY_STATUS = {429, 502, 503, 504}
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.getenv(name, default)))
+    except (TypeError, ValueError):
+        return default
+
+
+class _OverpassBusy(Exception):
+    """A mirror answered but said it has no capacity for the query right now."""
+
 
 class CityContextTool:
     """Fetch verified city context data (hospitals, geocoding) to prevent hallucinations."""
     
     def __init__(self, user_agent: str = "OSINT-TravelAgent/1.0", openai_api_key: Optional[str] = None, datastore=None) -> None:
         self.user_agent = user_agent
-        self._session = requests.Session()
+        self._session = system_trust_session()  # OS trust store (works behind TLS-scanning antivirus)
         self._session.headers.update({"User-Agent": user_agent})
         self._geocode_cache: Dict[str, Dict] = {}
         self._reverse_geocode_cache: Dict[Tuple[float, float], str] = {}  # Cache for reverse geocoding
@@ -95,15 +114,19 @@ class CityContextTool:
     def _overpass_post(self, url: str, query: str, timeout: int) -> Dict:
         """POST one Overpass query to one mirror and record whether it answered."""
         health = _OVERPASS_HEALTH
+        retries = _env_int("OVERPASS_CAPACITY_RETRIES", 0)
+        timeout = max(timeout, _env_int("OVERPASS_READ_TIMEOUT", 0))
         try:
-            resp = self._session.post(url, data={"data": query}, timeout=timeout)
-            resp.raise_for_status()
-            data = resp.json()
-            remark = str(data.get("remark") or "").lower()
-            if "runtime error" in remark or "timed out" in remark:
-                # Overpass reports server-side timeouts and memory limits as
-                # HTTP 200 with no elements; treat them as a failed mirror.
-                raise RuntimeError(f"Overpass remark: {remark[:120]}")
+            for retry in range(retries + 1):
+                try:
+                    data = self._overpass_post_once(url, query, timeout)
+                    break
+                except _OverpassBusy as busy:
+                    if retry >= retries:
+                        raise
+                    wait = busy.retry_after or min(15 * 2 ** retry, 120)
+                    print(f"  WAIT {urlparse(url).netloc} is busy ({busy}); retrying in {wait}s")
+                    time.sleep(wait)
         except Exception:
             health["failed"].add(url)
             if health["good"] == url:
@@ -112,6 +135,26 @@ class CityContextTool:
         health["failed"].discard(url)
         health["good"] = url
         health["dead_sweeps"] = 0
+        return data
+
+    def _overpass_post_once(self, url: str, query: str, timeout: int) -> Dict:
+        resp = self._session.post(url, data={"data": query}, timeout=timeout)
+        if resp.status_code in _OVERPASS_BUSY_STATUS:
+            busy = _OverpassBusy(f"HTTP {resp.status_code}")
+            try:
+                busy.retry_after = min(int(resp.headers.get("Retry-After", "")), 300)
+            except ValueError:
+                busy.retry_after = None
+            raise busy
+        resp.raise_for_status()
+        data = resp.json()
+        remark = str(data.get("remark") or "").lower()
+        if "runtime error" in remark or "timed out" in remark:
+            # Overpass reports server-side timeouts and memory limits as
+            # HTTP 200 with no elements; treat them as a busy mirror.
+            busy = _OverpassBusy(f"remark: {remark[:120]}")
+            busy.retry_after = None
+            raise busy
         return data
 
     def _save_city_cache(self, location: str, context_data: Dict, city_key: Optional[str] = None) -> None:

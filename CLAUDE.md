@@ -25,6 +25,8 @@ python scripts/sync_supabase.py --all --reset --force     # Full hard reset and 
 python scripts/sync_supabase.py --city miami              # Single city sync
 python scripts/reset_runtime_news.py -y                   # Clear runtime news only (preserves city context cache)
 python scripts/sync_travel_advisories.py                  # Sync travel warnings only
+# City infrastructure (hospitals, pharmacies, stores from OpenStreetMap), run locally about monthly:
+OVERPASS_CAPACITY_RETRIES=3 OVERPASS_READ_TIMEOUT=90 python scripts/sync_supabase.py --all --context-only --force
 ```
 
 ### Report Generation
@@ -110,8 +112,13 @@ reachable from outside the server.
   because inline compose content is capped at 8192 characters.
 - Init scripts run only on an empty data volume. Schema changes to a live
   database need a migration, not an edited init script.
-- After a database rebuild, run the "Full data sync (manual)" workflow with
-  `with_context` enabled to fill city context (hospitals, pharmacies, transit).
+- City context (hospitals, pharmacies, stores) comes from the public Overpass
+  servers, which are often at capacity. Fill it from a local machine with the
+  patient settings shown under Data Sync (about 7 minutes per city), after a
+  database rebuild and about monthly. Scheduled CI syncs skip it. A lookup that
+  finds nothing never overwrites a stored snapshot.
+- `.env.local` overrides OS environment variables, so a stale machine-wide
+  `SUPABASE_URL` cannot point local runs at the old Supabase project.
 - There is no `exec_sql` RPC on this server; reset paths fall back to deletes.
 
 ### Database Schema (PostgreSQL)

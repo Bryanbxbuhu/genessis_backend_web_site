@@ -112,6 +112,45 @@ class OverpassMirrorTests(TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(self.calls, list(self.mirrors[:2]))
 
+    @patch("city_context.time.sleep")
+    def test_busy_mirror_is_retried_when_patience_is_set(self, sleep):
+        attempts = []
+
+        def post(url, data=None, timeout=None):
+            attempts.append((url, timeout))
+            resp = Mock()
+            if len(attempts) < 3:
+                resp.status_code = 502
+                resp.headers = {}
+                return resp
+            resp.status_code = 200
+            resp.raise_for_status.return_value = None
+            resp.json.return_value = {"elements": [self.PHARMACY]}
+            return resp
+
+        self.tool._session.post = post
+        with patch.dict("os.environ", {"OVERPASS_CAPACITY_RETRIES": "3", "OVERPASS_READ_TIMEOUT": "90"}):
+            found = self.tool.find_pharmacies(self.BBOX, city_name="Fixture")
+        self.assertEqual(len(found), 1)
+        self.assertEqual([u for u, _ in attempts], [self.mirrors[0]] * 3)
+        self.assertTrue(all(t == 90 for _, t in attempts))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [15, 30])
+
+    def test_busy_mirror_is_not_retried_by_default(self):
+        def post(url, data=None, timeout=None):
+            self.calls.append(url)
+            resp = Mock()
+            resp.status_code = 502
+            resp.headers = {}
+            return resp
+
+        self.tool._session.post = post
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+            os.environ.pop("OVERPASS_CAPACITY_RETRIES", None)
+            self.assertEqual(self.tool.find_pharmacies(self.BBOX, city_name="Fixture"), [])
+        self.assertEqual(self.calls, list(self.mirrors))
+
     def test_success_resets_breaker(self):
         from city_context import _OVERPASS_HEALTH
         self._post_with(set())
