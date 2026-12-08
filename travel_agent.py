@@ -2647,7 +2647,9 @@ class TravelIntelAgent:
         if context_dict.get("country_code"):
             meta["country_code"] = context_dict.get("country_code")
         
-        return context_dict, db_trend_data
+        from helpers.miami_g20_correction import correct_miami_g20
+
+        return correct_miami_g20(context_dict, city_key), db_trend_data
 
     def render_pdf(
         self,
